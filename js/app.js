@@ -7,7 +7,7 @@
   'use strict';
 
   // Her güncellemede artır (index.html'deki ?v= ve sw.js'deki VERSION ile aynı tut).
-  const APP_VERSION = 35;
+  const APP_VERSION = 36;
 
   const L = window.Logic;
   const Store = window.Store;
@@ -1384,9 +1384,13 @@
               (targetMode() === 'last1' ? 'sette' : '2 sette') + '.</p>'
             : '';
       // Tüm zamanların en iyisi (v27): hedefin geldiği "geçen sefer"den ayrı, rekora ne kadar uzak olduğunu gösterir
-      const be = tg && (plan.role === 'top' || plan.role === 'target') ? L.bestEver(state.workouts, e.type, ex.exerciseId, w.startedAt, w.id) : null;
+      // v36 (kullanıcı isteği): üst set dışındaki hedef setlerinde rekor o sıradaki setin rekoru (2. set için 2. setlerin en iyisi)
+      const wIdx = ex.sets.filter((x) => !x.isWarmup).length;
+      const be = !tg ? null
+        : plan.role === 'top' ? L.bestEver(state.workouts, e.type, ex.exerciseId, w.startedAt, w.id)
+          : plan.role === 'target' ? L.positionBests(state.workouts, e.type, ex.exerciseId, w.startedAt, w.id)[wIdx] || null : null;
       const bestLine = be
-        ? '<p class="muted small best-ever">🏆 Rekorun: <b class="plain">' + esc(L.formatSet(e.type, be.set)) + '</b> · ' +
+        ? '<p class="muted small best-ever">🏆 ' + (plan.role === 'top' ? 'Rekorun' : (wIdx + 1) + '. sette rekorun') + ': <b class="plain">' + esc(L.formatSet(e.type, be.set)) + '</b> · ' +
           (be.sessionsAgo === 1 ? 'geçen sefer' : be.sessionsAgo + ' antrenman önce') + ' (' + esc(L.dateTr(be.startedAt, { noYear: true })) + ')</p>'
         : '';
       // Sırayla, her biri ilk kez gerektiğinde (bir ekranda tek ipucu)
@@ -1698,15 +1702,28 @@
       '<button type="submit" class="primary">' + (existing ? 'Kaydet' : 'Drop ekle') + '</button></div></form>';
   }
 
+  // Kardiyo günü mü (yalnız kardiyo şablonu ya da hiç hareketi olmayan antrenman)
+  function isCardioDay(w) {
+    const t = template(w.templateId);
+    return t ? t.kind === 'cardio' : !(w.exercises || []).length;
+  }
+
   function sheetCardio(s) {
     const w = sheetWorkout();
     const existing = s.i !== undefined ? w.cardio[s.i] : null;
     // Isınma yürüyüşü (v27): makine, süre ve ayarlar normal kardiyodan ayrı hatırlanır (yürüyüş hızı ≠ koşu hızı)
     const warm = existing ? !!existing.warmup : !!s.warmup;
     const lw = state.settings.lastWarmup || {};
-    const lastType = existing ? existing.type : warm ? (lw.type || 'treadmill') : (state.settings.lastCardioType || 'treadmill');
-    const minutes = existing ? existing.minutes : warm ? (lw.minutes || 10) : (state.settings.lastCardioMinutes || 20);
-    const lastSettings = warm ? (lw.settings || {}) : (state.settings.lastCardioSettings || {});
+    // v36 (kullanıcı isteği): normal kardiyo aynı tür günden gelir — kardiyo gününde bir önceki kardiyo günü,
+    // güç gününde bir önceki güç gününün sonundaki kardiyo. O türde kayıt yoksa en son girilen değerler.
+    const sameKind = (x) => isCardioDay(x) === isCardioDay(w);
+    const ctxLast = warm ? null : L.lastCardioSession(state.workouts, w.id, w.startedAt, false, sameKind);
+    const ctxByType = warm ? {} : L.lastCardioByType(state.workouts, w.id, w.startedAt, false, sameKind);
+    const ctxFirst = ctxLast ? ctxLast.cardio[0] : null;
+    const lastType = existing ? existing.type : warm ? (lw.type || 'treadmill') : ctxFirst ? ctxFirst.type : (state.settings.lastCardioType || 'treadmill');
+    const minutes = existing ? existing.minutes : warm ? (lw.minutes || 10) : ctxFirst ? ctxFirst.minutes : (state.settings.lastCardioMinutes || 20);
+    const lastSettings = warm ? (lw.settings || {})
+      : Object.assign({}, state.settings.lastCardioSettings, ...Object.keys(ctxByType).map((k) => ({ [k]: ctxByType[k].settings || {} })));
     // Her makinenin kendi ayar grubu; seçili makineninki görünür (CSS :has). Değerler: bu kayıt ya da o makinede son girilen.
     const groups = Seed.CARDIO_TYPES.map((t) => {
       const vals = existing && existing.type === t.id ? (existing.settings || {}) : (lastSettings[t.id] || {});
@@ -1723,7 +1740,7 @@
     }).join('');
     const legacy = existing && existing.difficulty > 0 && !(existing.settings && existing.settings.level > 0)
       ? '<p class="muted small">Eski kayıt: zorluk ' + existing.difficulty + '/10</p>' : '';
-    const last = L.lastCardioSession(state.workouts, w.id, w.startedAt, warm);
+    const last = warm ? L.lastCardioSession(state.workouts, w.id, w.startedAt, true) : (ctxLast || L.lastCardioSession(state.workouts, w.id, w.startedAt, false));
     const lastBox = last
       ? '<div class="last-cardio"><p class="muted small">' + (warm ? 'Geçen ısınma' : 'Geçen kardiyo') + ' · ' + esc(L.dateTr(last.startedAt, { noYear: true })) + '</p>' +
         last.cardio.map((c) => '<p class="small"><b>' + esc(cardioName(c.type)) + '</b> ' + c.minutes + ' dk' +

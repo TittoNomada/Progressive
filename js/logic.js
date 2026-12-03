@@ -571,12 +571,25 @@
   // Son kardiyo antrenmanı (geçen seferki kardiyo özeti için)
   // warmup (v27): true → yalnızca ısınma yürüyüşleri, false → yalnızca normal kardiyo, verilmezse hepsi.
   // Dönüş: { startedAt, cardio: [...] } ya da null
-  function lastCardioSession(workouts, excludeId, before, warmup) {
+  // match (v36): isteğe bağlı antrenman süzgeci — ör. yalnızca kardiyo günleri ya da yalnızca güç günleri
+  function lastCardioSession(workouts, excludeId, before, warmup, match) {
     const t = before ? new Date(before) : null;
     const pick = (w) => (w.cardio || []).filter((c) => warmup === undefined || !!c.warmup === warmup);
-    const w = (workouts || []).filter((x) => x.id !== excludeId && pick(x).length && (!t || new Date(x.startedAt) < t))
+    const w = (workouts || []).filter((x) => x.id !== excludeId && pick(x).length && (!t || new Date(x.startedAt) < t) && (!match || match(x)))
       .sort(byStartDesc)[0];
     return w ? { id: w.id, startedAt: w.startedAt, cardio: pick(w) } : null;
+  }
+
+  // Her makinenin en son kardiyo kaydı (v36), aynı süzgeçle: { [type]: entry }. Ön doldurma için.
+  function lastCardioByType(workouts, excludeId, before, warmup, match) {
+    const t = before ? new Date(before) : null;
+    const out = {};
+    (workouts || []).filter((x) => x.id !== excludeId && (!t || new Date(x.startedAt) < t) && (!match || match(x)))
+      .sort(byStartDesc)
+      .forEach((w) => (w.cardio || []).forEach((c) => {
+        if ((warmup === undefined || !!c.warmup === warmup) && !out[c.type]) out[c.type] = c;
+      }));
+    return out;
   }
 
   // Bu hareketin tüm zamanların en iyi seti (before'dan önceki bitmiş antrenmanlar) ve kaç antrenman önce yapıldığı.
@@ -968,7 +981,7 @@
 
   return {
     E1RM_MAX_REPS, fmtNum, parseNum, formatSet, formatSetFull, dropDraft, bestEver, stepValue,
-    positionBests, reorderDayItems, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
+    positionBests, reorderDayItems, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
     compareScores, totalLoad, compareSets, bestSet, trend, lastPerformance, prefill, periodRange,
     hasStrengthSets, cardioMinutes, summarize, daysSince, bodyWeightStatus, weeklyBodyWeight, MONTHS_TR, dateTr,
     backupFileName, relativeDay, dayKey, workingSetCount, workoutStats, history, periodLabel,
