@@ -130,6 +130,18 @@
     return (items || []).map((it) => (order.includes(prim(it)) ? present[k++] : it));
   }
 
+  // Isınma seti önerisi (v37, Ayarlar → Isınma seti). cfg: { mode: 'steps' | 'percent', steps, percent, reps }.
+  // steps: çalışma ağırlığından N ağırlık adımı aşağısı (30 kg, adım 2,5, 2 adım → 25). percent: yüzdesi, adıma aşağı yuvarlanır.
+  const WARMUP_DEFAULT = { mode: 'steps', steps: 2, percent: 50, reps: 5 };
+  function warmupConfig(cfg) { return Object.assign({}, WARMUP_DEFAULT, cfg || {}); }
+  function warmupDraft(weight, step, cfg) {
+    const c = warmupConfig(cfg);
+    const st = Number(step) || 2.5;
+    const w = Number(weight) || 0;
+    const v = c.mode === 'percent' ? Math.floor((w * c.percent / 100) / st + 1e-9) * st : w - c.steps * st;
+    return { weight: Math.max(0, Math.round(v * 1000) / 1000), reps: c.reps };
+  }
+
   // Drop setleriyle birlikte (v27): "80×8 + drop 60×6 + drop 50×6". Drop'lar ayrı çalışma seti sayılmaz.
   function formatSetFull(type, set) {
     const drops = (set && set.drops) || [];
@@ -295,8 +307,9 @@
       const goal = (o.positionBests || [])[working.length] || null;
       const p = goal ? goal.set : prev.filter(isWorkingSet)[working.length];
       const base = p && p.weight <= last.weight ? p : last;
-      const lighter = type !== 'weighted' ? null
-        : Math.max(0, Math.floor((top.weight * 0.925) / (ex.weightStep || 2.5)) * (ex.weightStep || 2.5));
+      // v37 (kullanıcı isteği): hafif ağırlık önerisi = bugünkü son setten bir ağırlık adımı aşağı
+      // (ör. 2 set en ağırla, 3. set bir alt ağırlıkla tükenişe)
+      const lighter = type !== 'weighted' ? null : stepValue(last.weight, (ex.weightStep || 2.5) * (o.backoffSteps || 1), -1);
       return { role: 'backoff', target: null, ref: top, draft: draftOf(base), lighter, goal };
     }
     const n = o.mode === 'last1' ? 1 : 2;
@@ -981,7 +994,7 @@
 
   return {
     E1RM_MAX_REPS, fmtNum, parseNum, formatSet, formatSetFull, dropDraft, bestEver, stepValue,
-    positionBests, reorderDayItems, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
+    positionBests, reorderDayItems, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
     compareScores, totalLoad, compareSets, bestSet, trend, lastPerformance, prefill, periodRange,
     hasStrengthSets, cardioMinutes, summarize, daysSince, bodyWeightStatus, weeklyBodyWeight, MONTHS_TR, dateTr,
     backupFileName, relativeDay, dayKey, workingSetCount, workoutStats, history, periodLabel,

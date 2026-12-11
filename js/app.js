@@ -7,7 +7,7 @@
   'use strict';
 
   // Her güncellemede artır (index.html'deki ?v= ve sw.js'deki VERSION ile aynı tut).
-  const APP_VERSION = 36;
+  const APP_VERSION = 37;
 
   const L = window.Logic;
   const Store = window.Store;
@@ -199,7 +199,8 @@
 
   function planFor(ex, e, prevSets, isWarmup, w) {
     const positionBests = w ? L.positionBests(state.workouts, e.type, ex.exerciseId, w.startedAt, w.id) : [];
-    return L.setPlan({ mode: targetMode(), exercise: e, prevSets, currentSets: ex.sets, plannedSets: ex.targetSets, isWarmup, positionBests });
+    return L.setPlan({ mode: targetMode(), exercise: e, prevSets, currentSets: ex.sets, plannedSets: ex.targetSets, isWarmup, positionBests,
+      backoffSteps: state.settings.backoffSteps || 1 });
   }
 
   function confirmSet(exIndex) {
@@ -791,7 +792,7 @@
     home: 'Bir güne dokun, antrenman başlasın. Günlerini ve hareketlerini sağ üstteki ⚙︎ Ayarlar\'dan değiştirirsin.',
     'set-log': '−/+ ile ayarla ya da kutuya yazarak gir, sonra Seti kaydet. −/+ adımını hareketin ⋯ menüsü → Ayarlar\'dan değiştirebilirsin.',
     target: '🎯 Bugünkü hedefin: geçen seferinden biraz fazlası. Değerler buna göre hazır gelir; yapamazsan değiştirip kaydet.',
-    warmup: 'Isınma setini "Isınma" ile işaretle; ilerleme ve rekor hesabına girmez.',
+    warmup: 'Isınma setini "Isınma" ile işaretle; ilerleme ve rekor hesabına girmez. Önerilen ağırlık ve tekrarı ⚙︎ Ayarlar → Isınma seti\'nden değiştirebilirsin.',
     'add-exercise': 'Hareket eklerken bu güne kalıcı eklemek isteyip istemediğin sorulur. Çıkardığın ya da taşıdığın hareketler sadece bu antrenmana aittir.',
     cardio: 'Makinedeki kaloriyi girersen haftalık kalori özetin doğru olur. Göremediysen "Kaloriyi tahmin et".',
     summary: 'Bir hareketin adına dokunursan o hareketin grafiğini ve rekorlarını görürsün.',
@@ -1375,7 +1376,8 @@
         : plan.role === 'backoff'
           ? goalBtn + '<p class="muted small easy-set"><b class="plain">Düşüş seti</b> · ' +
             (plan.lighter !== null && plan.lighter !== undefined
-              ? 'tekrar ' + r.min + '–' + r.max + ' arasında kalsın; ' + r.min + ' tekrara ulaşamayacaksan ağırlığı azalt (üst setten %5–10 hafif ≈ ' + esc(L.fmtNum(plan.lighter)) + ' ' + unitOf(e) + ').'
+              ? 'tekrar ' + r.min + '–' + r.max + ' arasında kalsın; ' + r.min + ' tekrara ulaşamayacaksan bir alt ağırlığa geç: ' +
+                '<button class="mini-btn lighter-btn" data-action="apply-lighter" data-ex="' + i + '" data-w="' + plan.lighter + '">' + esc(L.fmtNum(plan.lighter)) + ' ' + unitOf(e) + '</button>'
               : 'aynı şekilde devam et, ' + (timed ? 'sürenin' : 'tekrarın') + ' düşmesi normal.') + '</p>'
           : plan.role === 'prep' && g
             ? goalBtn + '<p class="muted small easy-set">Hazırlık seti · hedef son ' + (targetMode() === 'last1' ? 'sette' : '2 sette') + '.</p>'
@@ -1535,7 +1537,13 @@
         '</b><span class="muted small">' + m.desc + '</span></span></button>').join('') + '</div>' +
       '<div class="mode-example"><p class="muted small">Örnek · 3 set, tekrar aralığı 6–10</p><ol>' +
       TARGET_MODES.find((m) => m.id === targetMode()).example.map((x) => '<li>' + x + '</li>').join('') + '</ol></div>' +
+      // v37: düşüş setinde "bir alt ağırlık" önerisi kaç ağırlık adımı aşağı
+      (targetMode() === 'top'
+        ? '<div class="wu-row"><span>Düşüş setinde hafif ağırlık: son setten kaç adım aşağı</span>' + stepperPlain('bo-steps', state.settings.backoffSteps || 1, 'adım') + '</div>' +
+          '<p class="muted small">Ör. son set 30 kg, ağırlık adımı 2,5 → ' + esc(L.fmtNum(30 - 2.5 * (state.settings.backoffSteps || 1))) + ' kg önerilir.</p>'
+        : '') +
       '</section>' +
+      warmupSection() +
       '<section class="card"><p class="section-label">Haftalık kardiyo hedefi</p>' +
       stepperPlain('goal', state.settings.weeklyCardioGoal, 'dk') + '</section>' +
       '<section class="card"><p class="section-label">Haftalık kalori hedefi</p>' +
@@ -1552,6 +1560,21 @@
       '<p class="small muted">Tüm antrenmanları, günleri, hareketleri ve ayarları siler; uygulama ilk açılış ekranına döner. Geri alınamaz.</p>' +
       '<button class="ghost-btn danger" data-action="reset-all">Tüm verileri sıfırla</button></section>' +
       '<p class="muted small center-text">Progressive · sürüm ' + APP_VERSION + '</p>';
+  }
+
+  // Ayarlar → Isınma seti (v37, kullanıcı isteği)
+  function warmupSection() {
+    const c = L.warmupConfig(state.settings.warmup);
+    const chip = (m, label) => '<button class="chip-tab' + (c.mode === m ? ' on' : '') + '" data-action="wu-mode" data-m="' + m + '">' + label + '</button>';
+    const ex = L.warmupDraft(30, 2.5, c);
+    return '<section class="card warmup-settings"><p class="section-label">Isınma seti</p>' +
+      '<p class="small">"Isınma"ya dokununca önerilecek ağırlık ve tekrar.</p>' +
+      '<div class="chips-row">' + chip('steps', 'Ağırlık adımıyla') + chip('percent', 'Yüzdeyle') + '</div>' +
+      (c.mode === 'steps'
+        ? '<div class="wu-row"><span>Çalışma ağırlığından kaç adım aşağı</span>' + stepperPlain('wu-steps', c.steps, 'adım') + '</div>'
+        : '<div class="wu-row"><span>Çalışma ağırlığının yüzde kaçı</span>' + stepperPlain('wu-pct', c.percent, '%') + '</div>') +
+      '<div class="wu-row"><span>Tekrar</span>' + stepperPlain('wu-reps', c.reps, 'tekrar') + '</div>' +
+      '<p class="muted small">Örnek: 30 kg, ağırlık adımı 2,5 → ısınma <b>' + esc(L.fmtNum(ex.weight)) + ' kg × ' + ex.reps + '</b></p></section>';
   }
 
   function stepperPlain(field, value, unit) {
@@ -1907,10 +1930,9 @@
       const e = exercise(ex.exerciseId);
       const d = draftFor(w, i);
       if (!d.isWarmup) {
-        // Isınma: hedefin yaklaşık yarısı, 10 tekrar (vücut ağırlığında ek yük yok)
-        const step = e.weightStep || 2.5;
+        // Isınma (v37): Ayarlar → Isınma seti (varsayılan 2 ağırlık adımı aşağı × 5 tekrar; vücut ağırlığında ek yük yok)
         d.isWarmup = true;
-        if (e.type === 'weighted') { d.weight = Math.floor((d.weight * 0.5) / step) * step; d.reps = 10; }
+        if (e.type === 'weighted') Object.assign(d, L.warmupDraft(d.weight, e.weightStep, state.settings.warmup));
       } else {
         // Çalışma setine dön: hedef / öneri yeniden hesaplansın
         const prev = prevSetsFor(ex.exerciseId, w.id, w.startedAt).sets;
@@ -1927,6 +1949,11 @@
       ui.drafts = {};
       ui.sw = null;
       persist();
+      render();
+    },
+    'apply-lighter': (el) => {
+      const d = draftFor(activeWorkout(), Number(el.dataset.ex));
+      d.weight = Number(el.dataset.w);
       render();
     },
     'apply-target': (el) => {
@@ -2319,7 +2346,31 @@
       window.scrollTo(0, 0);
       toast('Tüm veriler silindi');
     },
+    'wu-mode': (el) => {
+      state.settings.warmup = Object.assign(L.warmupConfig(state.settings.warmup), { mode: el.dataset.m });
+      ui.drafts = {};
+      persist();
+      render();
+    },
     'plain-step': (el) => {
+      if (el.dataset.field === 'bo-steps') {
+        state.settings.backoffSteps = Math.min(5, Math.max(1, (state.settings.backoffSteps || 1) + Number(el.dataset.dir)));
+        ui.drafts = {};
+        persist();
+        render();
+        return;
+      }
+      const wu = { 'wu-steps': ['steps', 1, 1, 10], 'wu-pct': ['percent', 5, 10, 90], 'wu-reps': ['reps', 1, 1, 30] }[el.dataset.field];
+      if (wu) {
+        const c = L.warmupConfig(state.settings.warmup);
+        const [k, st, min, max] = wu;
+        c[k] = Math.min(max, Math.max(min, c[k] + st * Number(el.dataset.dir)));
+        state.settings.warmup = c;
+        ui.drafts = {};
+        persist();
+        render();
+        return;
+      }
       if (el.dataset.field === 'kcal-goal') {
         state.settings.weeklyKcalGoal = Math.max(100, (state.settings.weeklyKcalGoal || 2000) + 100 * Number(el.dataset.dir));
         persist();
