@@ -7,7 +7,7 @@
   'use strict';
 
   // Her güncellemede artır (index.html'deki ?v= ve sw.js'deki VERSION ile aynı tut).
-  const APP_VERSION = 37;
+  const APP_VERSION = 38;
 
   const L = window.Logic;
   const Store = window.Store;
@@ -184,10 +184,18 @@
   }
 
   const TARGET_MODES = [
+    // v38: açıklama ve örnek güncel ayarlardan (Düşüş setinde hafif ağırlık adımı, Ayarlar → Isınma seti)
     { id: 'top', title: 'Üst set + düşüş setleri <span class="rec">önerilen</span>',
-      desc: 'En ağır set ısınmadan hemen sonra, dinçken. Hedef bu sette. Sonraki setler aynı ağırlıkla; tekrar aralığın altına düşecekse %5–10 hafif.',
-      example: ['<span class="muted">Isınma</span> 17,5×10', '<b>Set 1</b> 37,5×7 🎯 <span class="muted">üst set</span>',
-        '<b>Set 2</b> 37,5×6 <span class="muted">aynı ağırlık</span>', '<b>Set 3</b> 35×7 <span class="muted">6\'ya ulaşamayacaksan biraz hafif</span>'] },
+      desc: () => 'En ağır set ısınmadan hemen sonra, dinçken. Hedef bu sette. Sonraki setler aynı ağırlıkla; tekrar aralığın altına düşecekse son setten ' +
+        backoffSteps() + ' ağırlık adımı hafif.',
+      example: () => {
+        const wu = L.warmupDraft(37.5, 2.5, state.settings.warmup);
+        const lighter = L.fmtNum(37.5 - 2.5 * backoffSteps());
+        return ['<span class="muted">Isınma</span> ' + L.fmtNum(wu.weight) + '×' + wu.reps + ' <span class="muted">Isınma seti ayarına göre</span>',
+          '<b>Set 1</b> 37,5×7 🎯 <span class="muted">üst set</span>',
+          '<b>Set 2</b> 37,5×6 <span class="muted">aynı ağırlık</span>',
+          '<b>Set 3</b> ' + lighter + '×7 <span class="muted">6\'ya ulaşamayacaksan ' + backoffSteps() + ' adım hafif</span>'];
+      } },
     { id: 'last1', title: 'Piramit · hedef son sette',
       desc: 'Hafiften ağıra çıkarsın, en ağır set sonda. Hedef sadece son sette; önceki setler geçen seferki gibi.',
       example: ['<b>Set 1</b> 32,5×9 <span class="muted">geçen seferki gibi</span>', '<b>Set 2</b> 35×8 <span class="muted">geçen seferki gibi</span>',
@@ -196,6 +204,9 @@
       desc: 'Hafiften ağıra çıkarsın. Hedef son iki sette; ilk set geçen seferki gibi.',
       example: ['<b>Set 1</b> 32,5×9 <span class="muted">geçen seferki gibi</span>', '<b>Set 2</b> 35×9 🎯', '<b>Set 3</b> 37,5×7 🎯'] },
   ];
+
+  function backoffSteps() { return state.settings.backoffSteps || 1; }
+  const modeVal = (x) => (typeof x === 'function' ? x() : x);
 
   function planFor(ex, e, prevSets, isWarmup, w) {
     const positionBests = w ? L.positionBests(state.workouts, e.type, ex.exerciseId, w.startedAt, w.id) : [];
@@ -447,7 +458,7 @@
   function renderView() {
     const html = renderViewInner();
     const screenTip = { home: ['home'], history: ['history', 'hist-tabs'], overview: ['overview', 'ov-tabs', 'progress'], exercise: ['exercise', 'e1rm'],
-      settings: ['settings', 'backup', 'target-mode'], summary: ['finish', 'summary'], detail: ['detail'] }[ui.view];
+      settings: ['settings', 'backup', 'target-mode', 'day-sets'], summary: ['finish', 'summary'], detail: ['detail'] }[ui.view];
     return screenTip ? withScreenTip(html, screenTip) : html;
   }
 
@@ -822,6 +833,9 @@
     backup: 'Veriler yalnızca bu telefonda durur. Ara ara "Yedek al" ile dosya olarak sakla (iPhone\'da iCloud Drive\'a).',
     'target-mode': 'Set düzeni: üst set (ilk set en ağır, sonra düşüş) ya da piramit (hedef son setlerde). Hedefler seçtiğin düzene göre çıkar.',
     'cardio-memory': 'Makine ayarların (hız, eğim, seviye) bir dahaki sefere hazır gelir; birden çok makine girersen toplamı altta görürsün.',
+    // v38: planlanan set sayısı
+    'day-sets': 'Bir hareketin yanındaki "3 set" kutusuna dokunarak o gündeki planlanan set sayısını kalıcı değiştirebilirsin.',
+    'plan-sets': 'Planlanan seti −/+ ile bugün için değiştir. "Kalıcı yap" dersen bu gün her seferinde o sayıyla başlar.',
     'kcal-goal': 'Haftalık kalori ve kardiyo hedefini ⚙︎ Ayarlar\'dan değiştirebilirsin; aylık görünümde gün sayısına göre ölçeklenir.',
   };
   // v26'da var olan ipuçları: v26'dan önceki kullanıcılar bunları görmüş sayılır (_existing). Sonradan eklenenler herkese bir kez çıkar.
@@ -1501,8 +1515,10 @@
           '" data-dir="' + dir + '" aria-label="' + label + '"' + (off ? ' disabled' : '') + '>' + (dir < 0 ? '↑' : '↓') + '</button>';
         return '<div class="tpl-row">' +
           '<button class="tpl-name" data-action="edit-exercise" data-id="' + esc(e.id) + '"><b>' + esc(e.name) + '</b>' +
-          '<span class="muted small"> · ' + it.targetSets + ' set' +
-          (L.hasMachines(state.exercises, e.id) ? ' · ' + L.machineIds(state.exercises, e.id).length + ' makine' : '') + '</span></button>' +
+          (L.hasMachines(state.exercises, e.id) ? '<span class="muted small"> · ' + L.machineIds(state.exercises, e.id).length + ' makine</span>' : '') + '</button>' +
+          // v38: planlanan set sayısı (kalıcı), dokununca −/+ paneli
+          '<button class="mini sets-chip" data-action="tpl-sets" data-t="' + esc(t.id) + '" data-i="' + idx + '" aria-label="Planlanan set sayısı">' +
+          (it.targetSets || 3) + '<small>set</small></button>' +
           btn(-1, 'Yukarı taşı', idx === 0) + btn(1, 'Aşağı taşı', idx === t.items.length - 1) +
           '<button class="mini remove" data-action="tpl-remove" data-t="' + esc(t.id) + '" data-i="' + idx + '" aria-label="Günden çıkar">✕</button>' +
           '</div>';
@@ -1534,9 +1550,9 @@
       '<div class="mode-list" role="radiogroup">' + TARGET_MODES.map((m) =>
         '<button class="mode-opt' + (targetMode() === m.id ? ' on' : '') + '" data-action="target-mode" data-m="' + m.id + '" role="radio"' +
         ' aria-checked="' + (targetMode() === m.id) + '"><span class="mode-radio" aria-hidden="true"></span><span class="mode-text"><b>' + m.title +
-        '</b><span class="muted small">' + m.desc + '</span></span></button>').join('') + '</div>' +
-      '<div class="mode-example"><p class="muted small">Örnek · 3 set, tekrar aralığı 6–10</p><ol>' +
-      TARGET_MODES.find((m) => m.id === targetMode()).example.map((x) => '<li>' + x + '</li>').join('') + '</ol></div>' +
+        '</b><span class="muted small">' + modeVal(m.desc) + '</span></span></button>').join('') + '</div>' +
+      '<div class="mode-example"><p class="muted small">Örnek · 3 set, tekrar aralığı 6–10, ağırlık adımı 2,5</p><ol>' +
+      modeVal(TARGET_MODES.find((m) => m.id === targetMode()).example).map((x) => '<li>' + x + '</li>').join('') + '</ol></div>' +
       // v37: düşüş setinde "bir alt ağırlık" önerisi kaç ağırlık adımı aşağı
       (targetMode() === 'top'
         ? '<div class="wu-row"><span>Düşüş setinde hafif ağırlık: son setten kaç adım aşağı</span>' + stepperPlain('bo-steps', state.settings.backoffSteps || 1, 'adım') + '</div>' +
@@ -1605,6 +1621,7 @@
     else if (s.type === 'whatsnew') body = sheetWhatsNew(s);
     else if (s.type === 'day') body = sheetDay(s);
     else if (s.type === 'exercise-menu') body = sheetExerciseMenu(s);
+    else if (s.type === 'tpl-sets') body = sheetTplSets(s);
     else if (s.type === 'bodyweight') body = sheetBodyWeight(s);
     // "Neler değişti" yanlışlıkla kapanmasın: dışına dokunmak kapatmaz, yalnızca "Anladım"
     $sheet.innerHTML = '<div class="backdrop"' + (s.type === 'whatsnew' ? '' : ' data-action="close-sheet"') + '></div><div class="sheet" role="dialog">' + body + '</div>';
@@ -1869,20 +1886,66 @@
       '<div class="sheet-actions"><button class="ghost-btn" data-action="close-sheet">Kapat</button></div>';
   }
 
+  // Ayarlar → gün → hareketin planlanan set sayısı (v38, kullanıcı isteği). Her dokunuşta kaydedilir.
+  // Antrenman içi ⋯ menüsü (v38): bugünkü planlanan set −/+; günün listesindeyse "kalıcı yap" (düzenleme modunda yok)
+  function plannedSetsBlock(w, ex, i) {
+    const n = ex.targetSets;
+    const done = workDone(ex);
+    const day = w.editingEndedAt ? null : dayItemFor(w, ex);
+    const dayN = day ? (day.it.targetSets || 3) : null;
+    return '<div class="plan-sets"><div class="wu-row"><span>Planlanan set <span class="muted small">(bugün)</span></span>' +
+      '<div class="stepper-row inline">' +
+      '<button class="step" data-action="plan-step" data-ex="' + i + '" data-dir="-1"' + (n <= Math.max(1, done) ? ' disabled' : '') + ' aria-label="Bir set azalt">−</button>' +
+      '<span class="plain-val">' + n + ' set</span>' +
+      '<button class="step" data-action="plan-step" data-ex="' + i + '" data-dir="1"' + (n >= L.PLANNED_SETS_MAX ? ' disabled' : '') + ' aria-label="Bir set artır">+</button></div></div>' +
+      (day
+        ? (dayN === n
+          ? '<p class="muted small">' + esc(day.t.name) + ' gününde de ' + dayN + ' set.</p>'
+          : '<p class="muted small">' + esc(day.t.name) + ' gününde ' + dayN + ' set kayıtlı.</p>' +
+            '<button class="ghost-btn" data-action="plan-keep" data-ex="' + i + '">Kalıcı yap: ' + esc(day.t.name) + ' gününde ' + n + ' set</button>')
+        : '') +
+      '</div>';
+  }
+
+  function sheetTplSets(s) {
+    const t = template(s.t);
+    const it = t && t.items[s.i];
+    if (!it) return '<h3>Hareket bulunamadı</h3><div class="sheet-actions"><button class="ghost-btn" data-action="close-sheet">Kapat</button></div>';
+    const n = it.targetSets || 3;
+    return '<h3>' + esc(exName(it.exerciseId)) + '</h3>' +
+      '<p class="muted small sheet-hint">' + esc(t.name) + ' günü · planlanan çalışma seti (ısınma hariç)</p>' +
+      '<div class="stepper-row inline center-row">' +
+      '<button class="step" data-action="tpl-sets-step" data-dir="-1"' + (n <= 1 ? ' disabled' : '') + ' aria-label="Bir set azalt">−</button>' +
+      '<span class="plain-val">' + n + ' set</span>' +
+      '<button class="step" data-action="tpl-sets-step" data-dir="1"' + (n >= L.PLANNED_SETS_MAX ? ' disabled' : '') + ' aria-label="Bir set artır">+</button></div>' +
+      '<p class="muted small">Bundan sonraki her ' + esc(t.name) + ' antrenmanında bu hareket ' + n + ' setle başlar. ' +
+      'Antrenman içinde de hareketin ⋯ menüsünden değiştirebilirsin.</p>' +
+      '<div class="sheet-actions"><button class="primary wide" data-action="close-sheet">Tamam</button></div>';
+  }
+
+  // Antrenmanın günü ve hareketin o gündeki kaydı (makineler ana harekete göre eşlenir)
+  function dayItemFor(w, ex) {
+    const t = template(w.templateId);
+    if (!t || t.kind !== 'strength') return null;
+    const p = L.machinePrimary(state.exercises, ex.exerciseId);
+    const it = t.items.find((x) => L.machinePrimary(state.exercises, x.exerciseId) === p);
+    return it ? { t, it } : null;
+  }
+
   function sheetExerciseMenu(s) {
     const w = activeWorkout();
     const ex = w.exercises[s.ex];
     const e = exercise(ex.exerciseId);
-    return '<h3>' + esc(exName(e.id)) + '</h3>' +
+    return '<h3>' + esc(exName(e.id)) + '</h3>' + tip('plan-sets') +
       '<button class="row-btn" data-action="open-exercise" data-id="' + esc(e.id) + '">📈 Gelişim grafiği ve rekorlar</button>' +
       '<button class="row-btn" data-action="edit-exercise" data-id="' + esc(e.id) + '">Ayarlar (ad, tip, adımlar' + (e.type === 'timed' ? '' : ', tekrar aralığı') + ')</button>' +
       (s.ex > 0 ? '<button class="row-btn" data-action="move" data-ex="' + s.ex + '" data-dir="-1">↑ Yukarı taşı</button>' : '') +
       (s.ex < w.exercises.length - 1 ? '<button class="row-btn" data-action="move" data-ex="' + s.ex + '" data-dir="1">↓ Aşağı taşı</button>' : '') +
-      (ex.targetSets > workDone(ex) && ex.targetSets > 1 ? '<button class="row-btn" data-action="remove-planned" data-ex="' + s.ex + '">Planlanan seti azalt (−1)</button>' : '') +
+      plannedSetsBlock(w, ex, s.ex) +
       '<button class="row-btn danger" data-action="remove-exercise" data-ex="' + s.ex + '">Hareketi çıkar</button>' +
       // v34: kalıcı değişikliklerin nerede yapıldığı
       '<p class="muted small sheet-hint">Taşıma, ekleme ve çıkarmada günü kalıcı değiştirmek isteyip istemediğin sorulur. ' +
-      'Planlanan set sayısını ve günleri kalıcı değiştirmek için: Ayarlar.</p>' +
+      'Günleri ve set sayılarını Ayarlar\'dan da değiştirebilirsin.</p>' +
       '<div class="sheet-actions"><button class="ghost-btn" data-action="close-sheet">Kapat</button></div>';
   }
 
@@ -2150,14 +2213,34 @@
       persist();
       toast(t.name + ' gününün sırası güncellendi');
     },
-    'remove-planned': (el) => {
+    'tpl-sets': (el) => openSheet({ type: 'tpl-sets', t: el.dataset.t, i: Number(el.dataset.i) }),
+    'tpl-sets-step': (el) => {
+      const t = template(ui.sheet.t);
+      const it = t && t.items[ui.sheet.i];
+      if (!it) return;
+      it.targetSets = L.stepPlannedSets(it.targetSets || 3, Number(el.dataset.dir), 1);
+      persist();
+      render();
+      renderSheet();
+    },
+    'plan-step': (el) => {
       const w = activeWorkout();
       const ex = w.exercises[Number(el.dataset.ex)];
-      ex.targetSets = Math.max(workDone(ex), ex.targetSets - 1, 1);
+      ex.targetSets = L.stepPlannedSets(ex.targetSets, Number(el.dataset.dir), workDone(ex));
       snapshotPlan(w);
       persist();
-      closeSheet();
       render();
+      renderSheet();
+    },
+    'plan-keep': (el) => {
+      const w = activeWorkout();
+      const ex = w.exercises[Number(el.dataset.ex)];
+      const day = dayItemFor(w, ex);
+      if (!day) return;
+      day.it.targetSets = Math.min(L.PLANNED_SETS_MAX, ex.targetSets);
+      persist();
+      renderSheet();
+      toast(day.t.name + ' gününde artık ' + day.it.targetSets + ' set');
     },
     'remove-exercise': async (el) => {
       const w = activeWorkout();

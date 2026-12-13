@@ -152,6 +152,7 @@
   // Sürüm notları (v21): yeni sürüm gelince açılışta bir kez gösterilir (settings.lastSeenVersion).
   // Kullanıcıya dönük, kısa; en yeni üstte. Yeni sürümde buraya bir satır ekle.
   const CHANGELOG = [
+    { v: 38, items: ['Planlanan set sayısını değiştirebilirsin: Ayarlar\'da günün hareket listesinde "3 set" kutusuna dokun.', 'Antrenmanda hareketin ⋯ menüsünde planlanan set −/+; "Kalıcı yap" ile günde de o sayı kalır.', 'Set düzeni örneği ve açıklaması güncel ayarlarını gösterir (ısınma ve düşüş setindeki hafif ağırlık).'] },
     { v: 37, items: ['Isınma önerisi değişti: çalışma ağırlığından 2 ağırlık adımı aşağı × 5 tekrar (ör. 30 kg → 25 kg × 5).', 'Ayarlar → Isınma seti: ağırlık adımıyla ya da yüzdeyle, kaç adım / yüzde kaç ve kaç tekrar olacağını sen seç.', 'Düşüş setinde "bir alt ağırlık" önerisi artık son setinden ağırlık adımıyla aşağı (varsayılan 1 adım, Ayarlar → Set düzeni ve hedef\'ten değişir); dokununca kutuya yazılır.'] },
     { v: 36, items: ['Kardiyo artık aynı tür günden gelir: kardiyo gününde bir önceki kardiyo günü, itiş/çekiş sonunda bir önceki güç gününün kardiyosu.', 'Her sette rekor o sıradaki setten: 2. set için "2. sette rekorun" gösterilir (üst set hariç).'] },
     { v: 35, items: ['Özet\'te "spor günü": haftada 5/7, ayda 22/30 gibi.', 'Özet\'te takvim: hangi gün hangi antrenmanı yaptığın görünür; güne dokunup o antrenmanı açabilirsin.'] },

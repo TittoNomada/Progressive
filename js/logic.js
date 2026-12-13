@@ -130,6 +130,17 @@
     return (items || []).map((it) => (order.includes(prim(it)) ? present[k++] : it));
   }
 
+  // Planlanan çalışma seti sayısını bir adım değiştir (v38, Ayarlar ve antrenman içi −/+).
+  // En az max(1, yapılan çalışma seti), en çok 10 (zaten 10'dan fazlaysa artırılmaz, azaltılabilir).
+  const PLANNED_SETS_MAX = 10;
+  function stepPlannedSets(current, dir, done) {
+    const cur = Math.max(1, Math.round(Number(current) || 1));
+    const min = Math.max(1, Number(done) || 0);
+    const next = cur + (Number(dir) > 0 ? 1 : -1);
+    if (next > cur) return Math.max(min, cur >= PLANNED_SETS_MAX ? cur : next);
+    return Math.max(min, next);
+  }
+
   // Isınma seti önerisi (v37, Ayarlar → Isınma seti). cfg: { mode: 'steps' | 'percent', steps, percent, reps }.
   // steps: çalışma ağırlığından N ağırlık adımı aşağısı (30 kg, adım 2,5, 2 adım → 25). percent: yüzdesi, adıma aşağı yuvarlanır.
   const WARMUP_DEFAULT = { mode: 'steps', steps: 2, percent: 50, reps: 5 };
@@ -994,7 +1005,7 @@
 
   return {
     E1RM_MAX_REPS, fmtNum, parseNum, formatSet, formatSetFull, dropDraft, bestEver, stepValue,
-    positionBests, reorderDayItems, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
+    positionBests, reorderDayItems, stepPlannedSets, PLANNED_SETS_MAX, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
     compareScores, totalLoad, compareSets, bestSet, trend, lastPerformance, prefill, periodRange,
     hasStrengthSets, cardioMinutes, summarize, daysSince, bodyWeightStatus, weeklyBodyWeight, MONTHS_TR, dateTr,
     backupFileName, relativeDay, dayKey, workingSetCount, workoutStats, history, periodLabel,
