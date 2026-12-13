@@ -7,7 +7,7 @@
   'use strict';
 
   // Her güncellemede artır (index.html'deki ?v= ve sw.js'deki VERSION ile aynı tut).
-  const APP_VERSION = 38;
+  const APP_VERSION = 39;
 
   const L = window.Logic;
   const Store = window.Store;
@@ -180,7 +180,7 @@
   // Hedef düzeni (Ayarlar → Hedef önerisi): 'top' üst set + düşüş setleri (varsayılan), 'last1' / 'last2' piramit
   function targetMode() {
     const m = state.settings.targetMode;
-    return m === 'top' || m === 'last1' || m === 'last2' ? m : 'top';
+    return m === 'top' || m === 'straight' || m === 'last1' || m === 'last2' ? m : 'top';
   }
 
   const TARGET_MODES = [
@@ -196,6 +196,16 @@
           '<b>Set 2</b> 37,5×6 <span class="muted">aynı ağırlık</span>',
           '<b>Set 3</b> ' + lighter + '×7 <span class="muted">6\'ya ulaşamayacaksan ' + backoffSteps() + ' adım hafif</span>'];
       } },
+    // v39 (kullanıcı isteği): 2 setlik düzen için düz setler
+    { id: 'straight', title: 'Düz setler · hedef her sette',
+      desc: 'Bütün setler aynı ağırlıkla. Her sette hedef geçen seferin aynı seti +1 tekrar; hepsi aralığın tepesine ulaşınca ağırlık artar. Son sette ağırlık düşürmezsin; 2 setlik çalışmaya uygun.',
+      example: () => {
+        const wu = L.warmupDraft(40, 2.5, state.settings.warmup);
+        return ['<span class="muted">Isınma</span> ' + L.fmtNum(wu.weight) + '×' + wu.reps + ' <span class="muted">Isınma seti ayarına göre</span>',
+          '<b>Set 1</b> 40×9 🎯 <span class="muted">geçen sefer 40×8</span>',
+          '<b>Set 2</b> 40×8 🎯 <span class="muted">geçen sefer 40×7</span>',
+          '<span class="muted">İki set de 40×10 olunca → 42,5×6</span>'];
+      } },
     { id: 'last1', title: 'Piramit · hedef son sette',
       desc: 'Hafiften ağıra çıkarsın, en ağır set sonda. Hedef sadece son sette; önceki setler geçen seferki gibi.',
       example: ['<b>Set 1</b> 32,5×9 <span class="muted">geçen seferki gibi</span>', '<b>Set 2</b> 35×8 <span class="muted">geçen seferki gibi</span>',
@@ -205,6 +215,8 @@
       example: ['<b>Set 1</b> 32,5×9 <span class="muted">geçen seferki gibi</span>', '<b>Set 2</b> 35×9 🎯', '<b>Set 3</b> 37,5×7 🎯'] },
   ];
 
+  // v39: ısınma yürüyüşü kardiyoya sayılsın mı (varsayılan hayır)
+  function wac() { return !!state.settings.warmupAsCardio; }
   function backoffSteps() { return state.settings.backoffSteps || 1; }
   const modeVal = (x) => (typeof x === 'function' ? x() : x);
 
@@ -234,6 +246,10 @@
       rir: null,
       completedAt: new Date().toISOString(),
     });
+    // v39: kaydetmeden önce girilen drop'lar ve yarım tekrarlar (ısınma setinde yok)
+    const saved = ex.sets[ex.sets.length - 1];
+    if (!d.isWarmup && d.drops && d.drops.length) saved.drops = d.drops.map((x) => ({ id: Store.uid('d'), weight: x.weight, reps: x.reps, completedAt: saved.completedAt }));
+    if (!d.isWarmup && !timed && d.partials > 0) saved.partials = d.partials;
     delete ui.drafts[exIndex];
     persist();
     const type = exercise(ex.exerciseId).type;
@@ -501,9 +517,10 @@
   }
 
   function workoutMeta(w) {
-    const st = L.workoutStats(w);
+    const st = L.workoutStats(w, wac());
     return [
       st.exercises ? st.exercises + ' hareket · ' + st.sets + ' set' : '',
+      st.warmupMinutes ? st.warmupMinutes + ' dk ısınma' : '',
       st.cardioMinutes ? st.cardioMinutes + ' dk kardiyo' + (st.calories ? ' · ' + L.fmtNum(st.calories) + ' kcal' : '') +
         (st.caloriesMissing ? ' · ' + st.caloriesMissing + ' kayıtta kalori girilmedi' : '') : '',
       st.durationMin ? st.durationMin + ' dk' : '',
@@ -815,11 +832,12 @@
     machines: 'Bu hareketin birden çok makinesi var. Kullandığın makineyi seç: geçen sefer, hedef, rekor ve birim o makineye göre gelir. Set girdikten sonra başka makineye geçersen ona ayrı kart açılır.',
     'machine-add': 'Salonda bu hareket için başka bir makine de kullanıyorsan (farklı ağırlık adımı ya da lb) "+ Makine ekle". Her makinenin hedefi ve rekoru ayrı tutulur.',
     // v27: daha fazla özellik tanıtımı (her biri ilgili yer ilk görüldüğünde, ekranda tek ipucu)
-    'warmup-walk': 'Antrenman öncesi yürüyüşünü buradan gir. Kardiyo toplamına girer, Özet\'te ısınma olarak ayrıca görünür.',
+    'warmup-walk': 'Antrenman öncesi yürüyüşünü buradan gir. Antrenmanın içinde ayrıca görünür, kalorisi antrenmana eklenir; kardiyoya sayılıp sayılmayacağını ⚙︎ Ayarlar\'dan seçersin.',
     best: '🏆 Rekorun: bu hareketteki tüm zamanların en iyi setin ve ne zaman yaptığın. Hedef ise geçen seferine göre çıkar.',
     'edit-set': 'Kaydettiğin bir sete dokunarak düzeltebilir ya da silebilirsin.',
     record: '🏆 işareti kişisel rekor: o set bu hareketteki tüm zamanların en iyisi.',
-    drop: 'Setin hemen ardından ağırlığı düşürüp devam ettiysen "+ Drop set", zorlanarak yaptığın yarım tekrarlar için "+ Yarım tekrar" (her dokunuş +1). Set sayısına ve rekora girmez.',
+    drop: 'Setin hemen ardından ağırlığı düşürüp devam ettiysen kaydetmeden önce "+ Drop set", zorlanarak yaptığın yarım tekrarlar için "+ Yarım tekrar" (her dokunuş +1). Seti kaydedince onunla kaydedilir; set sayısına ve rekora girmez.',
+    'step-check': 'Ağırlık adımı doğru olsun: ısınma, hafif ağırlık ve −/+ önerileri buna göre hesaplanır. Altındaki örnek son setine göre ne önerileceğini gösterir.',
     backoff: 'Üst setten sonraki setler düşüş seti: hedef yok, amaç hacim. Set düzenini ⚙︎ Ayarlar → Set düzeni ve hedef\'ten değiştirebilirsin.',
     stopwatch: 'Başlat\'a bas, bitince "Seti kaydet": ölçülen süre otomatik yazılır. Hedef her sette geçen seferden biraz fazlası.',
     menu: 'Hareketin ⋯ menüsünden grafiğini açar, sırasını değiştirir, bu antrenmandan çıkarır ya da tekrar aralığını ve ağırlık adımını değiştirirsin.',
@@ -831,11 +849,11 @@
     progress: 'Hareket ilerlemesi: bu dönemdeki antrenmanlarının ortalama güç puanı, önceki dönemle karşılaştırılır.',
     e1rm: 'Güç puanı = tahmini 1 tekrar maksimumu. Ağırlık ve tekrarı tek sayıda birleştirir; böylece 80×8 ile 85×6 kıyaslanabilir.',
     backup: 'Veriler yalnızca bu telefonda durur. Ara ara "Yedek al" ile dosya olarak sakla (iPhone\'da iCloud Drive\'a).',
-    'target-mode': 'Set düzeni: üst set (ilk set en ağır, sonra düşüş) ya da piramit (hedef son setlerde). Hedefler seçtiğin düzene göre çıkar.',
+    'target-mode': 'Set düzeni: üst set (ilk set en ağır, sonra düşüş), düz setler (hepsi aynı ağırlık, hedef her sette) ya da piramit (hedef son setlerde). Hedefler seçtiğin düzene göre çıkar.',
     'cardio-memory': 'Makine ayarların (hız, eğim, seviye) bir dahaki sefere hazır gelir; birden çok makine girersen toplamı altta görürsün.',
     // v38: planlanan set sayısı
     'day-sets': 'Bir hareketin yanındaki "3 set" kutusuna dokunarak o gündeki planlanan set sayısını kalıcı değiştirebilirsin.',
-    'plan-sets': 'Planlanan seti −/+ ile bugün için değiştir. "Kalıcı yap" dersen bu gün her seferinde o sayıyla başlar.',
+    'plan-sets': 'Planlanan seti −/+ ile bugün için değiştir. Kapatınca bu günde kalıcı olsun mu diye sorulur.',
     'kcal-goal': 'Haftalık kalori ve kardiyo hedefini ⚙︎ Ayarlar\'dan değiştirebilirsin; aylık görünümde gün sayısına göre ölçeklenir.',
   };
   // v26'da var olan ipuçları: v26'dan önceki kullanıcılar bunları görmüş sayılır (_existing). Sonradan eklenenler herkese bir kez çıkar.
@@ -999,7 +1017,7 @@
   // Özet'teki kalori kutusu (dokununca grafik paneli açılır)
   function kcalTile(kind, ref, group, sum) {
     const cs = L.calorieSeries(state, kind, ref, group);
-    const parts = ['ağırlık ~' + fmtKcal(cs.strength), 'kardiyo ' + fmtKcal(cs.cardio)];
+    const parts = [(cs.warmup ? 'ağırlık + ısınma ~' : 'ağırlık ~') + fmtKcal(cs.strength), 'kardiyo ' + fmtKcal(cs.cardio)];
     if (sum.cardio.distanceKm) parts.push(L.fmtNum(sum.cardio.distanceKm) + ' km');
     return '<button class="tile tile-btn wide" data-action="kcal-chart">' +
       '<span class="tile-row"><b>~' + fmtKcal(cs.total) + '</b><span class="chev">Grafik ›</span></span>' +
@@ -1011,6 +1029,7 @@
     const c = L.workoutCalories(state, w);
     const parts = [];
     if (c.strength) parts.push('ağırlık ~' + fmtKcal(c.strength) + ' (tahmini)');
+    if (c.warmup) parts.push('ısınma ' + fmtKcal(c.warmup));
     if (c.cardioEntries) parts.push('kardiyo ' + fmtKcal(c.cardio) + (c.cardioMissing ? ' · ' + c.cardioMissing + ' kayıtta kalori yok' : ''));
     if (!c.total) {
       const why = [c.strength === null && w.exercises.some((e) => e.sets.length) ? 'ağırlık kalorisi için kilo kaydı gerekli' : '',
@@ -1068,7 +1087,7 @@
       '<div class="bar" aria-label="Kalori hedefi"><i style="width:' + pct + '%"></i></div>' +
       '<p class="small">' + (left > 0 ? 'Hedefe <b>' + fmtKcal(left) + ' kcal</b> kaldı' : 'Hedef tamam · <b>+' + fmtKcal(-left) + ' kcal</b>') + '</p>' +
       '<div class="kcal-legend small"><span><i class="lg-sq cardio"></i>Kardiyo ' + fmtKcal(cs.cardio) + '</span>' +
-      '<span><i class="lg-sq strength"></i>Ağırlık ~' + fmtKcal(cs.strength) + ' <span class="muted">(tahmini)</span></span></div>' +
+      '<span><i class="lg-sq strength"></i>' + (cs.warmup ? 'Ağırlık + ısınma ~' : 'Ağırlık ~') + fmtKcal(cs.strength) + ' <span class="muted">(tahmini)</span></span></div>' +
       '<svg class="chart kcal-chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Günlük kalori">' + grid + bars + '</svg>' +
       readout +
       notes.map((n) => '<p class="muted small kcal-note">' + esc(n) + '</p>').join('') +
@@ -1077,8 +1096,8 @@
 
   // Birden çok makine girildiyse toplam satırı
   function cardioTotalLine(list) {
-    if (!list || list.length < 2) return '';
-    const t = L.cardioTotals(list);
+    const t = L.cardioTotals(list, wac());
+    if (t.count < 2) return '';
     const notes = [t.caloriesMissing ? t.caloriesMissing + ' kayıtta kalori girilmedi' : '', t.caloriesEstimated ? 'tahmini kalori dahil' : '']
       .filter(Boolean).join(' · ');
     return '<p class="cardio-total"><span class="muted">Toplam</span> <b>' + t.minutes + ' dk</b>' +
@@ -1117,9 +1136,11 @@
       tile(cal.trainingDays + '<small>/' + cal.totalDays + '</small>', 'spor günü',
         cal.elapsedDays < cal.totalDays ? 'bugüne kadar ' + cal.elapsedDays + ' gün geçti' : '%' + Math.round(cal.trainingDays / cal.totalDays * 100) + ' gün') +
       tile(sum.totalSets, 'çalışma seti', 'ısınma hariç') +
-      // Isınma yürüyüşleri (v27) toplama dahil, ayrımı alt satırda
+      // Isınma yürüyüşleri (v27): ayarla toplama dahil; v39 varsayılan: dahil değil, alt satırda ayrıca
       tile(sum.cardioMinutes, 'dk kardiyo', sum.cardio.warmupMinutes
-        ? 'ısınma ' + sum.cardio.warmupMinutes + ' · kardiyo ' + (sum.cardioMinutes - sum.cardio.warmupMinutes) + ' dk'
+        ? (sum.cardio.warmupIncluded
+          ? 'ısınma ' + sum.cardio.warmupMinutes + ' · kardiyo ' + (sum.cardioMinutes - sum.cardio.warmupMinutes) + ' dk'
+          : '+ ' + sum.cardio.warmupMinutes + ' dk ısınma (sayılmadı)')
         : 'hedef ' + goal + ' dk') +
       kcalTile(kind, range.start, ui.ovGroup, sum) +
       '</div>' +
@@ -1352,16 +1373,9 @@
         (s.drops || []).map((d, di) => '<button class="set-row drop" data-action="edit-drop" data-ex="' + i + '" data-si="' + si + '" data-di="' + di + '">' +
           '<span class="drop-tag">drop</span><span class="set-val">' + esc(L.formatSet(e.type, d)) + '</span></button>').join('');
     }).join('');
-    // "+ Drop set": son kaydedilen set çalışma setiyse (ağırlıklı / vücut ağırlığı hareketlerinde)
-    const lastSet = ex.sets[ex.sets.length - 1];
-    const canDrop = focused && lastSet && !lastSet.isWarmup && (e.type === 'weighted' || e.type === 'bodyweight');
-    // v33: son sete hızlı ekler: drop set ve yarım tekrar (her dokunuş +1 yarım tekrar)
-    const dropBtn = canDrop
-      ? '<div class="after-set">' +
-        '<button class="mini-btn" data-action="add-drop" data-ex="' + i + '" data-si="' + (ex.sets.length - 1) + '">+ Drop set</button>' +
-        (e.type !== 'timed' ? '<button class="mini-btn" data-action="add-partial" data-ex="' + i + '" data-si="' + (ex.sets.length - 1) + '">+ Yarım tekrar' +
-          (lastSet.partials ? ' (' + lastSet.partials + ')' : '') + '</button>' : '') + '</div>'
-      : '';
+    // v39 (kullanıcı isteği): drop set ve yarım tekrar artık girilen setin içinde, "Seti kaydet"in hemen üstünde
+    // (preSaveBox). Kaydedilmiş sete sonradan eklemek için sete dokun → set paneli.
+    const canDrop = e.type === 'weighted' || e.type === 'bodyweight';
 
     let active = '';
     if (focused && !done) {
@@ -1385,7 +1399,8 @@
       const target = tg
         ? '<button class="target' + (onTarget ? ' on' : '') + '" data-action="apply-target" data-ex="' + i + '" data-tw="' + tg.weight +
           '" data-tr="' + (tg.reps || '') + '" data-ts="' + (tg.seconds || '') + '">🎯 ' + (plan.role === 'top' ? 'Üst set hedefi' : 'Hedef') + ': <b>' + esc(L.formatSet(e.type, tg)) + '</b>' +
-          '<span class="muted small">' + (tg.kind === 'weight' ? ' · ağırlığı artır' : tg.kind === 'time' ? ' · +' + L.timeStepOf(e) + ' sn' : ' · +1 tekrar') +
+          '<span class="muted small">' + (tg.kind === 'weight' ? ' · ağırlığı artır' : tg.kind === 'time' ? ' · +' + L.timeStepOf(e) + ' sn'
+            : tg.kind === 'hold' ? ' · tepedesin, koru' : ' · +1 tekrar') +
           (onTarget ? '' : ' · uygula') + '</span></button>'
         : plan.role === 'backoff'
           ? goalBtn + '<p class="muted small easy-set"><b class="plain">Düşüş seti</b> · ' +
@@ -1412,16 +1427,17 @@
       // Sırayla, her biri ilk kez gerektiğinde (bir ekranda tek ipucu)
       const has = ex.sets.length > 0;
       const setTip = tip('set-log', machineChips && 'machines', timed && 'stopwatch', tg && 'target', be && 'best', has && 'edit-set', has && 'warmup',
-        flags.some(Boolean) && 'record', canDrop && 'drop', plan.role === 'backoff' && 'backoff', ex.sets.length >= 2 && 'menu');
+        flags.some(Boolean) && 'record', canDrop && has && !d.isWarmup && 'drop', plan.role === 'backoff' && 'backoff', ex.sets.length >= 2 && 'menu');
       active = setTip + '<div class="active-set">' +
         '<div class="active-head"><span>' + (d.isWarmup ? 'Isınma seti' : 'Set ' + n + (ex.targetSets ? ' / ' + ex.targetSets : '')) + '</span>' +
         '<button class="chip' + (d.isWarmup ? ' on' : '') + '" data-action="toggle-warmup" data-ex="' + i + '">Isınma</button></div>' +
-        target + bestLine +
+        target + bestLine + straightNote(e, d) +
         (timed ? stopwatchBox(i, d, tg) : '') +
         '<div class="steppers">' +
         stepper(weightLabel(e.type) + ' (' + unitOf(e) + ')', 'weight', i, L.fmtNum(d.weight)) +
         (timed ? stepper('Süre (sn)', 'seconds', i, String(d.seconds || 0)) : stepper('Tekrar', 'reps', i, String(d.reps))) +
         '</div>' +
+        (canDrop && !d.isWarmup ? preSaveBox(i, e, d) : '') +
         '<button class="primary wide confirm" data-action="confirm-set" data-ex="' + i + '">✓ Seti kaydet</button></div>';
     }
 
@@ -1437,7 +1453,26 @@
       '<div class="card-head" data-action="focus" data-ex="' + i + '">' +
       '<h3>' + esc(e.name) + (done ? ' <span class="done-badge">✓</span>' : '') + '</h3>' +
       '<button class="icon-btn small" data-action="exercise-menu" data-ex="' + i + '" aria-label="Hareket menüsü">⋯</button></div>' +
-      machineChips + prevLine + '<div class="sets">' + doneSets + '</div>' + dropBtn + active + rest + addSet + '</section>';
+      machineChips + prevLine + '<div class="sets">' + doneSets + '</div>' + active + rest + addSet + '</section>';
+  }
+
+  // Girilen setin drop'ları ve yarım tekrarları (v39): set kaydedilince onunla birlikte kaydedilir
+  function preSaveBox(i, e, d) {
+    const drops = (d.drops || []).map((x, di) => '<button class="mini-btn drop-chip" data-action="edit-drop" data-draft="1" data-ex="' + i + '" data-di="' + di + '">' +
+      '<span class="drop-tag">drop</span> ' + esc(L.formatSet(e.type, x)) + '</button>').join('');
+    return '<div class="pre-save">' + drops +
+      '<button class="mini-btn" data-action="add-drop" data-draft="1" data-ex="' + i + '">+ Drop set</button>' +
+      '<button class="mini-btn' + (d.partials ? ' on' : '') + '" data-action="add-partial" data-draft="1" data-ex="' + i + '">+ Yarım tekrar' +
+      (d.partials ? ' <b>' + d.partials + '</b>' : '') + '</button>' +
+      (d.partials ? '<button class="mini-btn clear" data-action="clear-partials" data-ex="' + i + '" aria-label="Yarım tekrarı sıfırla">✕</button>' : '') +
+      '</div>';
+  }
+
+  // Düz setler (v39): ağırlığın ne zaman artacağını hatırlat
+  function straightNote(e, d) {
+    if (targetMode() !== 'straight' || e.type !== 'weighted' || d.isWarmup) return '';
+    const r = L.repRange(e);
+    return '<p class="muted small easy-set">Düz set · tüm setler ' + r.max + ' tekrara ulaşınca ağırlık artar.</p>';
   }
 
   // Kronometre: Başlat → Durdur, ölçülen süre "Süre" kutusuna yazılır. Elle de girilebilir.
@@ -1480,7 +1515,7 @@
       const prev = L.lastPerformance(state.workouts, ex.exerciseId, w.id, w.startedAt);
       return L.trend(e.type, prev ? L.bestSet(e.type, prev.sets) : null, L.bestSet(e.type, ex.sets)) === 'up';
     }).length;
-    const cardioMin = L.cardioMinutes(w);
+    const cardioMin = L.cardioMinutes(w, wac());
     const recs = workoutRecords(w);
     const prList = w.exercises.map((ex, i) => {
       const e = exercise(ex.exerciseId);
@@ -1551,8 +1586,9 @@
         '<button class="mode-opt' + (targetMode() === m.id ? ' on' : '') + '" data-action="target-mode" data-m="' + m.id + '" role="radio"' +
         ' aria-checked="' + (targetMode() === m.id) + '"><span class="mode-radio" aria-hidden="true"></span><span class="mode-text"><b>' + m.title +
         '</b><span class="muted small">' + modeVal(m.desc) + '</span></span></button>').join('') + '</div>' +
-      '<div class="mode-example"><p class="muted small">Örnek · 3 set, tekrar aralığı 6–10, ağırlık adımı 2,5</p><ol>' +
+      '<div class="mode-example"><p class="muted small">Örnek · ' + (targetMode() === 'straight' ? 2 : 3) + ' set, tekrar aralığı 6–10, ağırlık adımı 2,5</p><ol>' +
       modeVal(TARGET_MODES.find((m) => m.id === targetMode()).example).map((x) => '<li>' + x + '</li>').join('') + '</ol></div>' +
+      allSetsRow() +
       // v37: düşüş setinde "bir alt ağırlık" önerisi kaç ağırlık adımı aşağı
       (targetMode() === 'top'
         ? '<div class="wu-row"><span>Düşüş setinde hafif ağırlık: son setten kaç adım aşağı</span>' + stepperPlain('bo-steps', state.settings.backoffSteps || 1, 'adım') + '</div>' +
@@ -1561,7 +1597,14 @@
       '</section>' +
       warmupSection() +
       '<section class="card"><p class="section-label">Haftalık kardiyo hedefi</p>' +
-      stepperPlain('goal', state.settings.weeklyCardioGoal, 'dk') + '</section>' +
+      stepperPlain('goal', state.settings.weeklyCardioGoal, 'dk') +
+      // v39: ısınma yürüyüşü kardiyoya sayılsın mı
+      '<p class="small wac-label">Isınma yürüyüşü kardiyoya sayılsın mı?</p>' +
+      '<div class="chips-row"><button class="chip-tab' + (wac() ? '' : ' on') + '" data-action="wac" data-v="0">Sayılmasın</button>' +
+      '<button class="chip-tab' + (wac() ? ' on' : '') + '" data-action="wac" data-v="1">Sayılsın</button></div>' +
+      '<p class="muted small">' + (wac()
+        ? 'Isınma yürüyüşü kardiyo dakikasına, hedefe ve kardiyo kalorisine girer.'
+        : 'Isınma yürüyüşü antrenmanın içinde ayrıca görünür; kardiyo dakikasına ve hedefe girmez, kalorisi antrenmana eklenir.') + '</p></section>' +
       '<section class="card"><p class="section-label">Haftalık kalori hedefi</p>' +
       '<p class="muted small">Antrenmanla yakılan (ağırlık + kardiyo). Özet\'teki kalori grafiğinde hedefe kalanı gösterir.</p>' +
       stepperPlain('kcal-goal', state.settings.weeklyKcalGoal || 2000, 'kcal') + '</section>' +
@@ -1576,6 +1619,17 @@
       '<p class="small muted">Tüm antrenmanları, günleri, hareketleri ve ayarları siler; uygulama ilk açılış ekranına döner. Geri alınamaz.</p>' +
       '<button class="ghost-btn danger" data-action="reset-all">Tüm verileri sıfırla</button></section>' +
       '<p class="muted small center-text">Progressive · sürüm ' + APP_VERSION + '</p>';
+  }
+
+  // Ayarlar → Set düzeni → "Tüm hareketlerin set sayısı" (v39, kullanıcı isteği: 2 setlik düzene tek dokunuşla geçiş)
+  function allSetsRow() {
+    const items = state.templates.filter((t) => t.kind === 'strength').flatMap((t) => t.items);
+    if (!items.length) return '';
+    const same = items.every((it) => (it.targetSets || 3) === (items[0].targetSets || 3)) ? (items[0].targetSets || 3) : null;
+    return '<div class="all-sets"><p class="small"><b>Tüm hareketlerin set sayısı</b></p>' +
+      '<div class="chips-row">' + [2, 3, 4].map((n) => '<button class="chip-tab' + (same === n ? ' on' : '') + '" data-action="all-sets" data-n="' + n + '">' + n + ' set</button>').join('') + '</div>' +
+      '<p class="muted small">' + (same ? 'Şu an tüm günlerde her hareket ' + same + ' set.' : 'Şu an hareketlerin set sayıları farklı.') +
+      ' Tek tek değiştirmek için aşağıda günlerdeki "set" kutusuna dokun.</p></div>';
   }
 
   // Ayarlar → Isınma seti (v37, kullanıcı isteği)
@@ -1607,7 +1661,7 @@
 
   function renderSheet() {
     const s = ui.sheet;
-    if (!s) { $sheet.innerHTML = ''; document.body.classList.remove('locked'); return; }
+    if (!s) { $sheet.innerHTML = ''; $sheet.dataset.type = ''; document.body.classList.remove('locked'); return; }
     document.body.classList.add('locked');
     tipShown = false;
     let body = '';
@@ -1623,6 +1677,11 @@
     else if (s.type === 'exercise-menu') body = sheetExerciseMenu(s);
     else if (s.type === 'tpl-sets') body = sheetTplSets(s);
     else if (s.type === 'bodyweight') body = sheetBodyWeight(s);
+    // v39: aynı panel açıksa yalnızca içini güncelle (−/+ dokunuşlarında açılış animasyonu yeniden oynayıp
+    // arkadaki sayfa bir an görünmesin)
+    const open = $sheet.querySelector('.sheet');
+    if (open && $sheet.dataset.type === s.type) { open.innerHTML = body; return; }
+    $sheet.dataset.type = s.type;
     // "Neler değişti" yanlışlıkla kapanmasın: dışına dokunmak kapatmaz, yalnızca "Anladım"
     $sheet.innerHTML = '<div class="backdrop"' + (s.type === 'whatsnew' ? '' : ' data-action="close-sheet"') + '></div><div class="sheet" role="dialog">' + body + '</div>';
   }
@@ -1634,12 +1693,45 @@
       '</div><p class="muted small">Makinenin üstünde yazan birim. Kayıtlar bu birimle tutulur, çevrilmez.</p></div>';
   }
 
+  // Ağırlık adımı önizlemesi (v39, kullanıcı isteği): ısınma ve hafif ağırlık önerileri bu adıma göre;
+  // son kayıtlar adımla uyuşmuyorsa uyarı. Adım kutusuna yazdıkça yalnızca bu kutu güncellenir (render yok).
+  function recentWorkingSets(id, limit) {
+    return state.workouts.filter((w) => w.endedAt || w.id === state.activeWorkoutId)
+      .sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt))
+      .flatMap((w) => (w.exercises || []).filter((x) => x.exerciseId === id).flatMap((x) => x.sets.filter((st) => !st.isWarmup).reverse()))
+      .slice(0, limit || 20);
+  }
+
+  function stepCheckHtml(id, step) {
+    const e = exercise(id);
+    const st = Number(step) || 0;
+    if (!(st > 0)) return '<span class="warn">Ağırlık adımı 0 olamaz.</span>';
+    const chk = L.weightStepCheck(recentWorkingSets(id), st);
+    if (chk.lastWeight === null) return 'Henüz kayıt yok. Makinedeki iki plaka/kademe arasındaki farkı gir (ör. 2,5 ya da 5).';
+    const u = ' ' + unitOf(e);
+    const W = chk.lastWeight;
+    const wu = L.warmupDraft(W, st, state.settings.warmup);
+    const parts = ['ısınma <b>' + L.fmtNum(wu.weight) + '×' + wu.reps + '</b>',
+      '−/+ ile <b>' + L.fmtNum(Math.max(0, W - st)) + '</b> / <b>' + L.fmtNum(W + st) + '</b>'];
+    if (targetMode() === 'top') parts.push('hafif ağırlık <b>' + L.fmtNum(Math.max(0, W - st * backoffSteps())) + '</b>');
+    return 'Son çalışma setin ' + L.fmtNum(W) + u + ' → ' + parts.join(' · ') +
+      (chk.mismatched.length
+        ? '<br><span class="warn">⚠︎ Kayıtların (' + chk.mismatched.slice(0, 3).map((v) => L.fmtNum(v)).join(', ') + u + ') bu adımla uyuşmuyor' +
+          (chk.suggested ? '; adım ' + L.fmtNum(chk.suggested) + ' olabilir' : '') + '.</span>'
+        : '');
+  }
+
+  function stepCheckBox(id, step) {
+    return tip('step-check') + '<p class="muted small step-check" data-id="' + esc(id) + '">' + stepCheckHtml(id, step) + '</p>';
+  }
+
   function sheetMachine(e) {
     return '<form data-form="machine" data-id="' + esc(e.id) + '">' +
       '<h3>' + esc(exName(e.id)) + '</h3>' +
       '<label class="field">Makine adı<input name="machineName" value="' + esc(e.machineName || '') + '" placeholder="' +
       esc(L.machineName(state.exercises, e.id)) + '" autocomplete="off"><span class="muted small">ör. Technogym, Matrix, sağdaki</span></label>' +
       '<label class="field">Ağırlık adımı (' + unitOf(e) + ')<input name="weightStep" inputmode="decimal" value="' + esc(L.fmtNum(e.weightStep)) + '"></label>' +
+      stepCheckBox(e.id, e.weightStep) +
       unitChips(e) +
       '<p class="muted small">Hedefi, rekoru ve grafiği diğer makinelerden ayrı tutulur.</p>' +
       '<div class="sheet-actions"><button type="button" class="ghost-btn danger" data-action="machine-remove">Makineyi kaldır</button>' +
@@ -1671,6 +1763,7 @@
       '<span class="muted small">Süre kutusundaki −/+ bu kadar değiştirir; hedef her seferinde bu kadar artar.</span></label>' +
       '<label class="field">' + '<span class="only-reps-inline">Ağırlık adımı (kg)</span><span class="only-timed-inline">Ek ağırlık adımı (kg)</span>' +
       '<input name="weightStep" inputmode="decimal" value="' + esc(L.fmtNum(e.weightStep)) + '"></label>' +
+      (s.id && e.type === 'weighted' ? stepCheckBox(e.id, e.weightStep) : '') +
       (s.id ? machinesField(e) : '') +
       '<div class="field only-reps">Tekrar aralığı<div class="range-row">' +
       '<input name="repMin" inputmode="numeric" value="' + rr.min + '" aria-label="En az tekrar"><span>–</span>' +
@@ -1716,15 +1809,24 @@
         : '<label class="field">Tekrar<input name="reps" inputmode="numeric" value="' + esc(set.reps) + '"></label>' +
           '<label class="field">Yarım tekrar <span class="muted small">(zorlanarak, tam açılmadan)</span><input name="partials" inputmode="numeric" value="' + esc(set.partials || 0) + '"></label>') +
       '<label class="check-field"><input type="checkbox" name="isWarmup"' + (set.isWarmup ? ' checked' : '') + '> Isınma seti</label>' +
+      // v39: kaydedilmiş sete sonradan drop eklemek
+      (!set.isWarmup && (e.type === 'weighted' || e.type === 'bodyweight')
+        ? '<button type="button" class="ghost-btn" data-action="add-drop" data-ex="' + s.ex + '" data-si="' + s.si + '"' + (s.workoutId ? ' data-w="' + esc(s.workoutId) + '"' : '') + '>+ Drop set ekle</button>' : '') +
       '<div class="sheet-actions"><button type="button" class="ghost-btn danger" data-action="delete-set">Seti sil</button>' +
       '<button type="submit" class="primary">Kaydet</button></div></form>';
   }
 
   // Drop seti (v27): ana sete bağlı, daha hafif ağırlıkla hemen devam. Öneri ~%20 hafif, tekrar aynı.
+  // Drop'un bağlı olduğu set: kaydedilmiş set ya da (v39) henüz kaydedilmemiş taslak
+  function dropTarget(s) {
+    const w = sheetWorkout();
+    return s.draft ? draftFor(w, s.ex) : w.exercises[s.ex].sets[s.si];
+  }
+
   function sheetDrop(s) {
     const w = sheetWorkout();
     const ex = w.exercises[s.ex];
-    const set = ex.sets[s.si];
+    const set = dropTarget(s);
     const e = exercise(ex.exerciseId);
     const existing = s.di !== undefined ? (set.drops || [])[s.di] : null;
     const v = existing || L.dropDraft(e, set);
@@ -1735,7 +1837,8 @@
       '<button type="button" class="step" data-action="cf-step" data-name="' + name + '" data-step="' + st + '" data-start="0" data-dir="1" aria-label="artır">+</button></div></div>';
     return '<form data-form="drop">' +
       '<h3>' + esc(exName(e.id)) + ' · drop set</h3>' +
-      '<p class="muted small">Ana set: ' + esc(L.formatSetFull(e.type, set)) + '. Drop set ayrı set sayılmaz; rekor ve hedefi etkilemez.</p>' +
+      '<p class="muted small">' + (s.draft ? 'Şu an girdiğin set: ' + esc(L.formatSet(e.type, set)) + '. Seti kaydedince drop da onunla kaydedilir. '
+        : 'Ana set: ' + esc(L.formatSetFull(e.type, set)) + '. ') + 'Drop set ayrı set sayılmaz; rekor ve hedefi etkilemez.</p>' +
       row('weight', weightLabel(e.type) + ' (' + unitOf(e) + ')', L.fmtNum(v.weight), step) + row('reps', 'Tekrar', String(v.reps), 1) +
       '<div class="sheet-actions">' + (existing ? '<button type="button" class="ghost-btn danger" data-action="delete-drop">Sil</button>'
         : '<button type="button" class="ghost-btn" data-action="close-sheet">Vazgeç</button>') +
@@ -1899,12 +2002,28 @@
       '<span class="plain-val">' + n + ' set</span>' +
       '<button class="step" data-action="plan-step" data-ex="' + i + '" data-dir="1"' + (n >= L.PLANNED_SETS_MAX ? ' disabled' : '') + ' aria-label="Bir set artır">+</button></div></div>' +
       (day
-        ? (dayN === n
-          ? '<p class="muted small">' + esc(day.t.name) + ' gününde de ' + dayN + ' set.</p>'
-          : '<p class="muted small">' + esc(day.t.name) + ' gününde ' + dayN + ' set kayıtlı.</p>' +
-            '<button class="ghost-btn" data-action="plan-keep" data-ex="' + i + '">Kalıcı yap: ' + esc(day.t.name) + ' gününde ' + n + ' set</button>')
+        ? '<p class="muted small">' + esc(day.t.name) + ' gününde ' + dayN + ' set kayıtlı' +
+          (dayN === n ? '.' : ' · kapatınca kalıcı olsun mu diye sorulur.') + '</p>'
         : '') +
       '</div>';
+  }
+
+  // Hareket menüsü kapanınca (v39, kullanıcı isteği): set sayısı değiştiyse ve hareket o günün listesindeyse
+  // hareket eklerken çıkan pencerenin aynısı: "Tüm Push günlerinde 2 set olsun mu?" Kalıcı yap / Sadece bugün
+  async function askKeepPlannedSets(s) {
+    const w = activeWorkout();
+    const ex = w && w.exercises[s.ex];
+    if (!ex || w.editingEndedAt || ex.targetSets === s.origSets) return;
+    const day = dayItemFor(w, ex);
+    if (!day || (day.it.targetSets || 3) === ex.targetSets) return;
+    const n = Math.min(L.PLANNED_SETS_MAX, ex.targetSets);
+    const res = await ask({ title: 'Tüm ' + day.t.name + ' günlerinde ' + n + ' set olsun mu?',
+      message: 'Kalıcı yaparsan bundan sonraki her ' + day.t.name + ' antrenmanında ' + exName(ex.exerciseId) + ' ' + n + ' setle başlar.',
+      ok: 'Kalıcı yap', cancel: 'Sadece bugün' });
+    if (res !== true) { toast('Sadece bu antrenmanda ' + ex.targetSets + ' set'); return; }
+    day.it.targetSets = n;
+    persist();
+    toast(day.t.name + ' gününde artık ' + n + ' set');
   }
 
   function sheetTplSets(s) {
@@ -2148,7 +2267,11 @@
       render();
     },
 
-    'exercise-menu': (el) => openSheet({ type: 'exercise-menu', ex: Number(el.dataset.ex) }),
+    'exercise-menu': (el) => {
+      const w = activeWorkout();
+      const i = Number(el.dataset.ex);
+      openSheet({ type: 'exercise-menu', ex: i, origSets: w.exercises[i].targetSets });
+    },
     'edit-exercise': (el) => openSheet({ type: 'exercise', id: el.dataset.id }),
     'new-exercise': () => {
       const from = ui.sheet;
@@ -2231,16 +2354,6 @@
       persist();
       render();
       renderSheet();
-    },
-    'plan-keep': (el) => {
-      const w = activeWorkout();
-      const ex = w.exercises[Number(el.dataset.ex)];
-      const day = dayItemFor(w, ex);
-      if (!day) return;
-      day.it.targetSets = Math.min(L.PLANNED_SETS_MAX, ex.targetSets);
-      persist();
-      renderSheet();
-      toast(day.t.name + ' gününde artık ' + day.it.targetSets + ' set');
     },
     'remove-exercise': async (el) => {
       const w = activeWorkout();
@@ -2327,20 +2440,30 @@
 
     'add-cardio': (el) => openSheet({ type: 'cardio', workoutId: el.dataset.w || null }),
     'add-warmup': () => openSheet({ type: 'cardio', warmup: true }),
+    'clear-partials': (el) => {
+      draftFor(activeWorkout(), Number(el.dataset.ex)).partials = 0;
+      render();
+    },
     'add-partial': (el) => {
+      if (el.dataset.draft) {
+        const d = draftFor(activeWorkout(), Number(el.dataset.ex));
+        d.partials = (d.partials || 0) + 1;
+        render();
+        return;
+      }
       const set = activeWorkout().exercises[Number(el.dataset.ex)].sets[Number(el.dataset.si)];
       set.partials = (set.partials || 0) + 1;
       persist();
       render();
       toast(set.partials + ' yarım tekrar eklendi · düzeltmek için sete dokun');
     },
-    'add-drop': (el) => openSheet({ type: 'drop', ex: Number(el.dataset.ex), si: Number(el.dataset.si) }),
-    'edit-drop': (el) => openSheet({ type: 'drop', ex: Number(el.dataset.ex), si: Number(el.dataset.si), di: Number(el.dataset.di) }),
+    'add-drop': (el) => openSheet({ type: 'drop', ex: Number(el.dataset.ex), si: Number(el.dataset.si), draft: !!el.dataset.draft, workoutId: el.dataset.w || null }),
+    'edit-drop': (el) => openSheet({ type: 'drop', ex: Number(el.dataset.ex), si: Number(el.dataset.si), di: Number(el.dataset.di), draft: !!el.dataset.draft, workoutId: el.dataset.w || null }),
     'delete-drop': () => {
-      const set = sheetWorkout().exercises[ui.sheet.ex].sets[ui.sheet.si];
+      const set = dropTarget(ui.sheet);
       set.drops.splice(ui.sheet.di, 1);
       if (!set.drops.length) delete set.drops;
-      persist();
+      if (!ui.sheet.draft) persist();
       closeSheet();
       render();
       toast('Drop silindi');
@@ -2392,7 +2515,11 @@
       input.value = v;
     },
 
-    'close-sheet': () => closeSheet(),
+    'close-sheet': () => {
+      const s = ui.sheet;
+      closeSheet();
+      if (s && s.type === 'exercise-menu') askKeepPlannedSets(s);
+    },
     'whatsnew-ok': () => {
       state.settings.lastSeenVersion = APP_VERSION;
       persist();
@@ -2432,6 +2559,24 @@
     'wu-mode': (el) => {
       state.settings.warmup = Object.assign(L.warmupConfig(state.settings.warmup), { mode: el.dataset.m });
       ui.drafts = {};
+      persist();
+      render();
+    },
+    'all-sets': async (el) => {
+      const n = Number(el.dataset.n);
+      const days = state.templates.filter((t) => t.kind === 'strength');
+      const count = days.reduce((t, d) => t + d.items.length, 0);
+      const ok = await ask({ title: 'Tüm hareketler ' + n + ' set olsun mu?',
+        message: days.map((d) => d.name).join(', ') + ' günlerindeki ' + count + ' hareketin planlanan set sayısı ' + n + ' olur. Devam eden antrenman değişmez.',
+        ok: 'Kalıcı yap', cancel: 'Vazgeç' });
+      if (ok !== true) return;
+      days.forEach((d) => d.items.forEach((it) => { it.targetSets = n; }));
+      persist();
+      render();
+      toast('Tüm hareketler ' + n + ' set');
+    },
+    'wac': (el) => {
+      state.settings.warmupAsCardio = el.dataset.v === '1';
       persist();
       render();
     },
@@ -2532,6 +2677,11 @@
       if (flag) flag.value = '';
     }
     if (isDraftInput(ev.target)) readDraftInput(ev.target);
+    // v39: ağırlık adımı yazılırken önizleme (yalnızca kutunun metni değişir)
+    if (ev.target.name === 'weightStep' && ev.target.form) {
+      const box = ev.target.form.querySelector('.step-check');
+      if (box) box.innerHTML = stepCheckHtml(box.dataset.id, L.parseNum(ev.target.value));
+    }
   });
 
   document.addEventListener('change', (ev) => {
@@ -2710,12 +2860,12 @@
       const weight = L.parseNum(f.get('weight'));
       const reps = parseInt(f.get('reps'), 10);
       if (!(weight !== null && weight >= 0) || !(reps > 0)) { toast('Ağırlık ve tekrar gir'); return; }
-      const set = sheetWorkout().exercises[ui.sheet.ex].sets[ui.sheet.si];
+      const set = dropTarget(ui.sheet);
       const isEdit = ui.sheet.di !== undefined;
       set.drops = set.drops || [];
       if (isEdit) Object.assign(set.drops[ui.sheet.di], { weight, reps });
       else set.drops.push({ id: Store.uid('d'), weight, reps, completedAt: new Date().toISOString() });
-      persist();
+      if (!ui.sheet.draft) persist();
       closeSheet();
       render();
       toast(isEdit ? 'Kaydedildi' : 'Drop eklendi');

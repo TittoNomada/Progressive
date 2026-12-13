@@ -664,3 +664,16 @@ details.ins-why[open] summary { margin-bottom: 4px; }
 .plan-sets .ghost-btn { margin-top: 8px; }
 .center-row { justify-content: center; margin: 8px 0 12px; }
 .step:disabled { opacity: 0.3; }
+
+/* v39: drop set / yarım tekrar kaydet düğmesinin üstünde; ağırlık adımı önizlemesi; set düzeni alt başlığı */
+.pre-save { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 2px; }
+.pre-save .mini-btn.on { border-color: var(--accent); }
+.pre-save .mini-btn.clear { padding: 6px 10px; color: var(--muted); }
+.pre-save .drop-chip { background: var(--surface-2); }
+.step-check { margin: -4px 0 12px; line-height: 1.45; }
+.step-check b { color: var(--text); }
+.step-check .warn, .warn { color: var(--down); }
+.wac-label { margin: 14px 0 6px; }
+.all-sets { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.all-sets p { margin: 0 0 6px; }
+.all-sets .muted { margin-top: 6px; }

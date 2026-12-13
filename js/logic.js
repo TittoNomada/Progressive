@@ -130,6 +130,19 @@
     return (items || []).map((it) => (order.includes(prim(it)) ? present[k++] : it));
   }
 
+  // Ağırlık adımı kontrolü (v39): son kayıtlardaki ağırlıklar bu adımın katı mı? Değilse uyan en büyük adımı öner.
+  // sets: o hareketin son çalışma setleri (en yeni önce). Dönüş: { lastWeight, mismatched: [ağırlık], suggested }
+  const STEP_CANDIDATES = [10, 5, 2.5, 2, 1.25, 1, 0.5];
+  function weightStepCheck(sets, step) {
+    const st = Number(step) || 0;
+    const ws = (sets || []).map((x) => Number(x && x.weight) || 0).filter((v) => v > 0);
+    const isMult = (v, d) => Math.abs(v / d - Math.round(v / d)) < 1e-6;
+    const distinct = [...new Set(ws)];
+    const mismatched = st > 0 ? distinct.filter((v) => !isMult(v, st)) : [];
+    const suggested = mismatched.length ? (STEP_CANDIDATES.find((d) => distinct.every((v) => isMult(v, d))) || null) : null;
+    return { lastWeight: ws.length ? ws[0] : null, mismatched, suggested };
+  }
+
   // Planlanan çalışma seti sayısını bir adım değiştir (v38, Ayarlar ve antrenman içi −/+).
   // En az max(1, yapılan çalışma seti), en çok 10 (zaten 10'dan fazlaysa artırılmaz, azaltılabilir).
   const PLANNED_SETS_MAX = 10;
@@ -301,6 +314,30 @@
       const ref = pw[i] || pw[pw.length - 1] || null;
       const target = nextTarget(ex, ref);
       return { role: 'target', target, ref, draft: target ? draftOf(target) : null };
+    }
+    // v39 (kullanıcı isteği, 2 setlik düzen): düz setler · hedef her sette. Bütün setler aynı ağırlıkla;
+    // her setin hedefi geçen seferin aynı sıradaki seti +1 tekrar. Ağırlık, planlanan setlerin hepsi aralığın
+    // tepesine ulaşınca artar (çift ilerleme). Tepeye ulaşmış set, diğerleri gelene kadar orada kalır ('hold').
+    if (o.mode === 'straight') {
+      const pw = prev.filter(isWorkingSet);
+      const i = cur.filter(isWorkingSet).length;
+      if (!pw.length) return { role: 'target', target: null, ref: null, draft: null };
+      const ref = pw[i] || pw[pw.length - 1];
+      if (type !== 'weighted') {
+        const target = nextTarget(ex, ref);
+        return { role: 'target', target, ref, draft: target ? draftOf(target) : null };
+      }
+      const r = repRange(ex);
+      const planned = Math.max(1, o.plannedSets || pw.length);
+      const considered = pw.slice(0, planned);
+      const topW = Math.max(...considered.map((x) => Number(x.weight) || 0));
+      const allTop = considered.length >= Math.min(planned, pw.length) &&
+        considered.every((x) => (Number(x.weight) || 0) >= topW && x.reps >= r.max);
+      let target;
+      if (allTop) target = { weight: stepValue(topW, ex.weightStep || 2.5, 1), reps: r.min, kind: 'weight' };
+      else if (ref.reps < r.max) target = { weight: ref.weight, reps: ref.reps + 1, kind: 'reps' };
+      else target = { weight: ref.weight, reps: ref.reps, kind: 'hold' };
+      return { role: 'target', target, ref, draft: draftOf(target) };
     }
     if (o.mode === 'top') {
       const working = cur.filter(isWorkingSet);
@@ -549,8 +586,15 @@
     const profile = (state.settings && state.settings.profile) || {};
     const kg = w.bodyWeight > 0 ? w.bodyWeight : bodyWeightAt(state.workouts, w.startedAt);
     const strength = strengthCalories(w, kg, profile);
-    let cardio = 0, entered = 0, estimated = 0, missing = 0;
+    const wac = !!(state.settings && state.settings.warmupAsCardio);
+    let cardio = 0, entered = 0, estimated = 0, missing = 0, warmup = 0, warmupMissing = 0, cardioEntries = 0;
     for (const c of w.cardio || []) {
+      if (!countsAsCardio(c, wac)) {
+        // v39: ısınma yürüyüşü kardiyo sayılmıyorsa kalorisi antrenmana eklenir
+        if (c.calories > 0) warmup += c.calories; else warmupMissing++;
+        continue;
+      }
+      cardioEntries++;
       if (c.calories > 0) {
         cardio += c.calories;
         if (c.caloriesEstimated) estimated++; else entered++;
@@ -560,11 +604,13 @@
     }
     return {
       strength,                       // null: kilo bilinmiyor
+      warmup,                         // v39: kardiyo sayılmayan ısınma yürüyüşlerinin kalorisi (antrenmana dahil)
+      warmupMissing,
       cardio,
-      cardioEntries: (w.cardio || []).length,
+      cardioEntries,
       cardioMissing: missing,         // kalorisi girilmemiş kardiyo kaydı
       cardioEstimated: estimated,
-      total: (strength || 0) + cardio,
+      total: (strength || 0) + warmup + cardio,
     };
   }
 
@@ -576,20 +622,21 @@
     for (let d = new Date(range.start); d < range.end; d = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1)) {
       days.push({ date: d, strength: 0, cardio: 0, total: 0, workouts: 0 });
     }
-    let strengthUnknown = 0, cardioMissing = 0;
+    let strengthUnknown = 0, cardioMissing = 0, warmup = 0;
     for (const w of done) {
       const day = days.find((x) => dayKey(x.date) === dayKey(w.startedAt));
       if (!day) continue;
       const c = workoutCalories(state, w);
       if (c.strength === null && hasStrengthSets(w)) strengthUnknown++;
-      cardioMissing += c.cardioMissing;
-      day.strength += c.strength || 0;
+      cardioMissing += c.cardioMissing + c.warmupMissing;
+      warmup += c.warmup;
+      day.strength += (c.strength || 0) + c.warmup;   // v39: ısınma yürüyüşü antrenman (ağırlık) tarafında
       day.cardio += c.cardio;
       day.total = day.strength + day.cardio;
       day.workouts++;
     }
     const sum = (k) => days.reduce((t, x) => t + x[k], 0);
-    return { range, days, strength: sum('strength'), cardio: sum('cardio'), total: sum('total'), strengthUnknown, cardioMissing };
+    return { range, days, strength: sum('strength'), cardio: sum('cardio'), total: sum('total'), warmup, strengthUnknown, cardioMissing };
   }
 
   // Son kardiyo antrenmanı (geçen seferki kardiyo özeti için)
@@ -713,13 +760,21 @@
     return (w.exercises || []).some((e) => (e.sets || []).some(isWorkingSet));
   }
 
-  function cardioMinutes(w) {
-    return (w.cardio || []).reduce((t, c) => t + (Number(c.minutes) || 0), 0);
+  // v39 (kullanıcı isteği): ısınma yürüyüşü varsayılan olarak kardiyo sayılmaz (Ayarlar → "Isınma yürüyüşü kardiyoya sayılsın").
+  // Sayılmazsa antrenmanda ve Özet'te "ısınma" olarak ayrı görünür, kalorisi antrenmana (ağırlık tarafına) eklenir.
+  function countsAsCardio(c, warmupAsCardio) {
+    return !c.warmup || !!warmupAsCardio;
+  }
+
+  function cardioMinutes(w, warmupAsCardio) {
+    return (w.cardio || []).filter((c) => countsAsCardio(c, warmupAsCardio)).reduce((t, c) => t + (Number(c.minutes) || 0), 0);
   }
 
   // Birden çok makinenin toplamı. Mesafe/kalori girilmeyen kayıtlar toplama katılmaz;
   // hiç girilmediyse null (arayüzde gösterilmez).
-  function cardioTotals(list) {
+  function cardioTotals(all, warmupAsCardio) {
+    const list = (all || []).filter((c) => countsAsCardio(c, warmupAsCardio));
+    const warm = (all || []).filter((c) => c.warmup);
     const sum = (key) => {
       const vals = (list || []).map((c) => Number(c[key])).filter((v) => v > 0);
       return vals.length ? Math.round(vals.reduce((t, v) => t + v, 0) * 100) / 100 : null;
@@ -728,9 +783,10 @@
       count: (list || []).length, minutes: sum('minutes') || 0, distanceKm: sum('distanceKm'), calories: sum('calories'),
       caloriesMissing: (list || []).filter((c) => !(Number(c.calories) > 0)).length,
       caloriesEstimated: (list || []).filter((c) => Number(c.calories) > 0 && c.caloriesEstimated).length,
-      // Isınma yürüyüşleri (v27): toplama dahil, ayrıca gösterilir
-      warmupCount: (list || []).filter((c) => c.warmup).length,
-      warmupMinutes: (list || []).filter((c) => c.warmup).reduce((t, c) => t + (Number(c.minutes) || 0), 0),
+      // Isınma yürüyüşleri (v27): ayrıca gösterilir; v39: toplama yalnızca warmupAsCardio ise dahil
+      warmupCount: warm.length,
+      warmupMinutes: warm.reduce((t, c) => t + (Number(c.minutes) || 0), 0),
+      warmupIncluded: !!warmupAsCardio,
     };
   }
 
@@ -821,6 +877,7 @@
     const cur = done.filter((w) => inRange(w, range));
     const prev = done.filter((w) => inRange(w, prevRange));
     const before = done.filter((w) => new Date(w.startedAt) < range.start).sort(byStartDesc);
+    const wac = !!(state.settings && state.settings.warmupAsCardio);
 
     const setsIn = (w, id) => (w.exercises || []).filter((e) => e.exerciseId === id).flatMap((e) => e.sets || []);
     const scores = (list, type, id) => list.map((w) => sessionScore(type, setsIn(w, id))).filter((v) => v !== null);
@@ -866,7 +923,7 @@
       for (let i = 0; i < 7; i++) {
         const d = new Date(range.start.getFullYear(), range.start.getMonth(), range.start.getDate() + i);
         const same = cur.filter((w) => dayKey(w.startedAt) === dayKey(d));
-        days.push({ date: d, strength: same.some(hasStrengthSets), cardio: same.some((w) => cardioMinutes(w) > 0) });
+        days.push({ date: d, strength: same.some(hasStrengthSets), cardio: same.some((w) => cardioMinutes(w, wac) > 0) });
       }
     }
 
@@ -875,9 +932,9 @@
       range,
       workoutCount: cur.length,
       strengthCount: cur.filter(hasStrengthSets).length,
-      cardioOnlyCount: cur.filter((w) => !hasStrengthSets(w) && cardioMinutes(w) > 0).length,
-      cardioMinutes: cur.reduce((t, w) => t + cardioMinutes(w), 0),
-      cardio: cardioTotals(cur.flatMap((w) => w.cardio || [])),
+      cardioOnlyCount: cur.filter((w) => !hasStrengthSets(w) && cardioMinutes(w, wac) > 0).length,
+      cardioMinutes: cur.reduce((t, w) => t + cardioMinutes(w, wac), 0),
+      cardio: cardioTotals(cur.flatMap((w) => w.cardio || []), wac),
       totalSets: cur.reduce((t, w) => t + workingSetCount(w), 0),
       trainingDays: new Set(cur.map((w) => dayKey(w.startedAt))).size,
       days,
@@ -897,13 +954,15 @@
   }
 
   // Geçmiş listesindeki tek satır için özet
-  function workoutStats(w) {
+  function workoutStats(w, warmupAsCardio) {
+    const t = cardioTotals(w.cardio, warmupAsCardio);
     return {
       exercises: (w.exercises || []).filter((e) => (e.sets || []).some(isWorkingSet)).length,
       sets: workingSetCount(w),
-      cardioMinutes: cardioMinutes(w),
-      calories: cardioTotals(w.cardio).calories,
-      caloriesMissing: cardioTotals(w.cardio).caloriesMissing,
+      cardioMinutes: cardioMinutes(w, warmupAsCardio),
+      warmupMinutes: t.warmupIncluded ? 0 : t.warmupMinutes,
+      calories: t.calories,
+      caloriesMissing: t.caloriesMissing,
       durationMin: w.endedAt ? Math.max(0, Math.round((new Date(w.endedAt) - new Date(w.startedAt)) / 60000)) : null,
     };
   }
@@ -1005,7 +1064,7 @@
 
   return {
     E1RM_MAX_REPS, fmtNum, parseNum, formatSet, formatSetFull, dropDraft, bestEver, stepValue,
-    positionBests, reorderDayItems, stepPlannedSets, PLANNED_SETS_MAX, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
+    positionBests, reorderDayItems, stepPlannedSets, weightStepCheck, countsAsCardio, PLANNED_SETS_MAX, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
     compareScores, totalLoad, compareSets, bestSet, trend, lastPerformance, prefill, periodRange,
     hasStrengthSets, cardioMinutes, summarize, daysSince, bodyWeightStatus, weeklyBodyWeight, MONTHS_TR, dateTr,
     backupFileName, relativeDay, dayKey, workingSetCount, workoutStats, history, periodLabel,
