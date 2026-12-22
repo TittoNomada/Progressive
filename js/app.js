@@ -7,7 +7,7 @@
   'use strict';
 
   // Her güncellemede artır (index.html'deki ?v= ve sw.js'deki VERSION ile aynı tut).
-  const APP_VERSION = 40;
+  const APP_VERSION = 41;
 
   const L = window.Logic;
   const Store = window.Store;
@@ -220,7 +220,14 @@
   function backoffSteps() { return state.settings.backoffSteps || 1; }
   const modeVal = (x) => (typeof x === 'function' ? x() : x);
 
+  // v41: makineler arası ilerleme (diğer makinede güç puanı arttıysa bu makinenin son setleri o oranla büyütülür)
+  function carryFor(ex, w) {
+    return w ? L.machineCarry(state.workouts, state.exercises, ex.exerciseId, w.startedAt, w.id) : null;
+  }
+
   function planFor(ex, e, prevSets, isWarmup, w) {
+    const carry = carryFor(ex, w);
+    if (carry) prevSets = carry.sets;
     const positionBests = w ? L.positionBests(state.workouts, e.type, ex.exerciseId, w.startedAt, w.id) : [];
     return L.setPlan({ mode: targetMode(), exercise: e, prevSets, currentSets: ex.sets, plannedSets: ex.targetSets, isWarmup, positionBests,
       backoffSteps: state.settings.backoffSteps || 1 });
@@ -1432,7 +1439,7 @@
       active = setTip + '<div class="active-set">' +
         '<div class="active-head"><span>' + (d.isWarmup ? 'Isınma seti' : 'Set ' + n + (ex.targetSets ? ' / ' + ex.targetSets : '')) + '</span>' +
         '<button class="chip' + (d.isWarmup ? ' on' : '') + '" data-action="toggle-warmup" data-ex="' + i + '">Isınma</button></div>' +
-        target + bestLine + straightNote(e, d) +
+        target + bestLine + carryNote(ex, e, w, d) + capNote(plan, e) + straightNote(e, d) +
         (timed ? stopwatchBox(i, d, tg) : '') +
         '<div class="steppers">' +
         stepper(weightLabel(e.type) + ' (' + unitOf(e) + ')', 'weight', i, L.fmtNum(d.weight)) +
@@ -1467,6 +1474,27 @@
       (d.partials ? ' <b>' + d.partials + '</b>' : '') + '</button>' +
       (d.partials ? '<button class="mini-btn clear" data-action="clear-partials" data-ex="' + i + '" aria-label="Yarım tekrarı sıfırla">✕</button>' : '') +
       '</div>';
+  }
+
+  // v41: hedef diğer makinedeki ilerlemeden geliyorsa söyle (yalnızca ilk çalışma setinde)
+  function carryNote(ex, e, w, d) {
+    if (d.isWarmup || workDone(ex) > 0) return '';
+    const c = carryFor(ex, w);
+    if (!c) return '';
+    const other = state.exercises[c.from];
+    const name = (other && other.machineName) || 'diğer makine';
+    const pct = Math.round((c.ratio - 1) * 100);
+    return '<p class="muted small carry-note">↗︎ Hedef ' + esc(name) + '\'daki ilerlemeden: orada güç puanın %' + pct + ' arttı (' +
+      esc(L.formatSet(e.type, c.base)) + ' → ' + esc(L.formatSet(e.type, c.latest)) + '). Buradaki son en iyi setin ' +
+      esc(L.formatSet(e.type, c.mine)) + ' bu oranla büyütüldü.</p>';
+  }
+
+  // v41: önceki set geçen seferden kötü geçtiyse sonraki setin hedefi bir tekrar altında
+  function capNote(plan, e) {
+    const c = plan && plan.capped;
+    if (!c) return '';
+    return '<p class="muted small cap-note">' + c.setNo + '. sette geçen seferden az yaptın (' + esc(L.formatSet(e.type, c.after)) +
+      ', geçen sefer ' + esc(L.formatSet(e.type, c.prev)) + '); bu sette en çok ' + c.reps + ' tekrar öneriliyor.</p>';
   }
 
   // Düz setler (v39): ağırlığın ne zaman artacağını hatırlat

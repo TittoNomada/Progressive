@@ -352,7 +352,34 @@
   //               altına düşecekse ağırlık %5–10 azaltılır).
   //  mode 'last1' / 'last2': yükselen piramit. Hedef son 1–2 sette, öncekiler hazırlık seti.
   // Dönüş: { role: 'warmup' | 'top' | 'backoff' | 'target' | 'prep', target, ref, draft, lighter }
+  // v41 (kullanıcı isteği): bugünkü bir önceki çalışma seti geçen seferin aynı setinden kötü geçtiyse
+  // (yalnızca o zaman), bu setin hedefi/taslağı aynı ya da daha ağır ağırlıkta en çok "o setin tekrarı − 1".
+  // Her düzende geçerli (düz set, üst setin düşüş setleri, piramit); süreli ve destekli harekette yok.
   function setPlan(o) {
+    return capAfterWeakSet(o, setPlanBase(o));
+  }
+
+  function capAfterWeakSet(o, p) {
+    const ex = o.exercise || { type: 'weighted' };
+    if (o.isWarmup || ex.type === 'timed' || ex.type === 'assisted') return p;
+    const cw = (o.currentSets || []).filter(isWorkingSet);
+    if (!cw.length) return p;
+    const last = cw[cw.length - 1];
+    const prevSame = (o.prevSets || []).filter(isWorkingSet)[cw.length - 1];
+    if (!prevSame) return p;
+    // Kötü geçti = geçen seferkinden ağır değil ve daha az tekrar (ağırlık artırılan gün sayılmaz)
+    const lw = Number(last.weight) || 0, pw0 = Number(prevSame.weight) || 0;
+    const weak = lw <= pw0 && last.reps <= prevSame.reps && (lw < pw0 || last.reps < prevSame.reps);
+    if (!weak) return p;
+    const cap = Math.max(1, last.reps - 1);
+    const fix = (x) => (x && x.reps > cap && (Number(x.weight) || 0) >= (Number(last.weight) || 0) ? Object.assign({}, x, { reps: cap }) : x);
+    const target = fix(p.target);
+    const draft = fix(p.draft);
+    if (target === p.target && draft === p.draft) return p;
+    return Object.assign({}, p, { target, draft, capped: { after: last, prev: prevSame, reps: cap, setNo: cw.length } });
+  }
+
+  function setPlanBase(o) {
     const ex = o.exercise || { type: 'weighted' };
     const type = ex.type;
     const prev = o.prevSets || [];
@@ -506,6 +533,55 @@
 
   // Bu hareketin en son yapıldığı (başka) antrenman ve setleri.
   // before verilirse yalnızca o andan önce başlamış antrenmanlar (geçmiş bir antrenmanı düzenlerken).
+  // v41 (kullanıcı isteği): makineler arası ilerleme. Bu makineyi en son kullandığından beri grubun başka bir
+  // makinesinde güç puanın (en iyi setin tahmini 1RM'i) arttıysa, bu makinenin son setleri o oranla büyütülür
+  // (ağırlık bu makinenin adımına aşağı yuvarlanır, kalan fark tekrarla) ve hedef bunun üstüne kurulur.
+  // Makara/birim farkı oranı etkilemez. Dönüş: null ya da { ratio, from, base, latest, latestDate, mine, sets }
+  function machineCarry(workouts, exercises, id, before, excludeWorkoutId) {
+    const e = exercises && exercises[id];
+    if (!e || e.type !== 'weighted') return null;
+    const ids = machineIds(exercises, id, true);
+    if (ids.length < 2) return null;
+    const t = before ? new Date(before) : null;
+    const pool = (workouts || []).filter((w) => w.id !== excludeWorkoutId && (!t || new Date(w.startedAt) < t))
+      .slice().sort((a, b) => new Date(a.startedAt) - new Date(b.startedAt));
+    const sessions = (mid) => pool.map((w) => {
+      const x = (w.exercises || []).find((z) => z.exerciseId === mid);
+      const b = x && bestSet('weighted', x.sets);
+      return b ? { date: new Date(w.startedAt), best: b, sets: x.sets } : null;
+    }).filter(Boolean);
+    const mine = sessions(id);
+    if (!mine.length) return null;
+    const myLast = mine[mine.length - 1];
+    let best = null;
+    for (const oid of ids) {
+      if (oid === id) continue;
+      const os = sessions(oid);
+      const base = os.filter((x) => x.date <= myLast.date).pop();
+      const after = os.filter((x) => x.date > myLast.date);
+      if (!base || !after.length) continue;
+      const latest = after[after.length - 1];
+      const b0 = e1rm(base.best.weight, base.best.reps);
+      if (!(b0 > 0)) continue;
+      const ratio = e1rm(latest.best.weight, latest.best.reps) / b0;
+      if (ratio > 1.005 && (!best || ratio > best.ratio)) best = { ratio, from: oid, base: base.best, latest: latest.best, latestDate: latest.date.toISOString() };
+    }
+    if (!best) return null;
+    const step = Number(e.weightStep) || 2.5;
+    const r = repRange(e);
+    const scale = (x) => {
+      if (!isWorkingSet(x) || !(x.weight > 0)) return x;
+      const goal = e1rm(x.weight, x.reps) * best.ratio;
+      let w = Math.floor((x.weight * best.ratio) / step + 1e-9) * step;
+      w = Math.max(x.weight, Math.round(w * 1000) / 1000);
+      let reps = Math.round((goal / w - 1) * 30);
+      reps = w > x.weight ? Math.max(1, reps) : Math.max(x.reps, reps);
+      reps = Math.min(reps, Math.max(r.max, x.reps));
+      return Object.assign({}, x, { weight: w, reps });
+    };
+    return Object.assign(best, { mine: myLast.best, sets: myLast.sets.map(scale) });
+  }
+
   function lastPerformance(workouts, exerciseId, excludeWorkoutId, before) {
     const t = before ? new Date(before) : null;
     const sorted = (workouts || []).filter((w) => w.id !== excludeWorkoutId && (!t || new Date(w.startedAt) < t)).sort(byStartDesc);
@@ -1116,7 +1192,7 @@
 
   return {
     E1RM_MAX_REPS, fmtNum, parseNum, formatSet, formatSetFull, dropDraft, bestEver, stepValue,
-    positionBests, reorderDayItems, stepPlannedSets, REP_PRESETS, generalRepRange, followsGeneral, applyGeneralRepRange, ownRepExercises, weightStepCheck, countsAsCardio, PLANNED_SETS_MAX, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
+    positionBests, reorderDayItems, stepPlannedSets, machineCarry, REP_PRESETS, generalRepRange, followsGeneral, applyGeneralRepRange, ownRepExercises, weightStepCheck, countsAsCardio, PLANNED_SETS_MAX, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
     compareScores, totalLoad, compareSets, bestSet, trend, lastPerformance, prefill, periodRange,
     hasStrengthSets, cardioMinutes, summarize, daysSince, bodyWeightStatus, weeklyBodyWeight, MONTHS_TR, dateTr,
     backupFileName, relativeDay, dayKey, workingSetCount, workoutStats, history, periodLabel,
