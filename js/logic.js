@@ -356,7 +356,32 @@
   // (yalnızca o zaman), bu setin hedefi/taslağı aynı ya da daha ağır ağırlıkta en çok "o setin tekrarı − 1".
   // Her düzende geçerli (düz set, üst setin düşüş setleri, piramit); süreli ve destekli harekette yok.
   function setPlan(o) {
-    return capAfterWeakSet(o, setPlanBase(o));
+    return capAfterWeakSet(o, capMaxed(o, setPlanBase(o)));
+  }
+
+  // v42 (kullanıcı isteği): makine bitti (ex.maxed, en ağır kademe ex.maxWeight). Ağırlık artışı önerilmez;
+  // hedef o ağırlıkta +1 tekrar (aralığın üstüne çıksa da). Düz setlerdeki 'hold' da +1 tekrara döner.
+  function capMaxed(o, p) {
+    const ex = o.exercise;
+    if (!ex || !ex.maxed || ex.type !== 'weighted' || !p || !p.target) return p;
+    const pw = (o.prevSets || []).filter(isWorkingSet);
+    const maxW = ex.maxWeight > 0 ? ex.maxWeight : Math.max(0, ...pw.map((x) => Number(x.weight) || 0));
+    const t = p.target;
+    if (!(Number(t.weight) > maxW) && t.kind !== 'hold') return p;
+    const atMax = pw.filter((x) => (Number(x.weight) || 0) >= maxW);
+    const base = p.ref && (Number(p.ref.weight) || 0) >= maxW ? p.ref.reps
+      : atMax.length ? Math.max(...atMax.map((x) => x.reps)) : Math.max(0, (t.reps || 1) - 1);
+    const target = { weight: maxW, reps: base + 1, kind: 'reps', maxed: true };
+    return Object.assign({}, p, { target, draft: draftOf(target) });
+  }
+
+  // Makinede kayıtlı en ağır çalışma seti ağırlığı (makineyi bitirdim işaretlenince en ağır kademe)
+  function heaviestWeight(workouts, exerciseId) {
+    let m = 0;
+    (workouts || []).forEach((w) => (w.exercises || []).forEach((x) => {
+      if (x.exerciseId === exerciseId) (x.sets || []).forEach((st) => { if (isWorkingSet(st) && st.weight > m) m = st.weight; });
+    }));
+    return m || null;
   }
 
   function capAfterWeakSet(o, p) {
@@ -1192,7 +1217,7 @@
 
   return {
     E1RM_MAX_REPS, fmtNum, parseNum, formatSet, formatSetFull, dropDraft, bestEver, stepValue,
-    positionBests, reorderDayItems, stepPlannedSets, machineCarry, REP_PRESETS, generalRepRange, followsGeneral, applyGeneralRepRange, ownRepExercises, weightStepCheck, countsAsCardio, PLANNED_SETS_MAX, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
+    positionBests, reorderDayItems, stepPlannedSets, heaviestWeight, machineCarry, REP_PRESETS, generalRepRange, followsGeneral, applyGeneralRepRange, ownRepExercises, weightStepCheck, countsAsCardio, PLANNED_SETS_MAX, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
     compareScores, totalLoad, compareSets, bestSet, trend, lastPerformance, prefill, periodRange,
     hasStrengthSets, cardioMinutes, summarize, daysSince, bodyWeightStatus, weeklyBodyWeight, MONTHS_TR, dateTr,
     backupFileName, relativeDay, dayKey, workingSetCount, workoutStats, history, periodLabel,

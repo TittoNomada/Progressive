@@ -7,7 +7,7 @@
   'use strict';
 
   // Her güncellemede artır (index.html'deki ?v= ve sw.js'deki VERSION ile aynı tut).
-  const APP_VERSION = 41;
+  const APP_VERSION = 42;
 
   const L = window.Logic;
   const Store = window.Store;
@@ -219,6 +219,33 @@
   function wac() { return !!state.settings.warmupAsCardio; }
   function backoffSteps() { return state.settings.backoffSteps || 1; }
   const modeVal = (x) => (typeof x === 'function' ? x() : x);
+
+  // v42: makine bitti (MAX) işareti — kırmızı rozet; ana hareketin satırında makinelerden biri bittiyse onun adıyla
+  function maxBadge(id, withMachines) {
+    const e = exercise(id);
+    if (!e) return '';
+    if (e.maxed) return ' <span class="max-badge" title="Makine bitti">MAX</span>';
+    if (!withMachines) return '';
+    const m = L.machineIds(state.exercises, id).find((x) => x !== id && state.exercises[x].maxed);
+    return m ? ' <span class="max-badge" title="Makine bitti">' + esc(L.machineName(state.exercises, m)) + ' MAX</span>' : '';
+  }
+
+  function maxField(e) {
+    if (!e || !e.id) return '';
+    const hw = e.maxWeight || L.heaviestWeight(state.workouts, e.id);
+    return '<div class="field only-weighted max-field"><input type="hidden" name="maxedShown" value="1">' +
+      '<label class="check-field"><input type="checkbox" name="maxed"' + (e.maxed ? ' checked' : '') + '> Makineyi bitirdim <span class="max-badge">MAX</span></label>' +
+      '<p class="muted small">En ağır kademeye geldiysen işaretle: ağırlık artışı önerilmez, hedef tekrarla artar' +
+      (hw ? ' (en ağır: ' + L.fmtNum(hw) + ' ' + unitOf(e) + ')' : '') + '. Hareket listelerinde kırmızı MAX ile görünür.</p></div>';
+  }
+
+  function readMaxField(f, e) {
+    if (!f.get('maxedShown')) return;
+    if (f.get('maxed')) {
+      if (!e.maxed) e.maxWeight = L.heaviestWeight(state.workouts, e.id) || e.maxWeight || null;
+      e.maxed = true;
+    } else { delete e.maxed; delete e.maxWeight; }
+  }
 
   // v41: makineler arası ilerleme (diğer makinede güç puanı arttıysa bu makinenin son setleri o oranla büyütülür)
   function carryFor(ex, w) {
@@ -612,7 +639,7 @@
     const unit = metricUnit(h.metric, e);
     const r = L.repRange(e);
     const header = '<header class="top"><button class="icon-btn" data-action="ex-back" aria-label="Geri">‹</button>' +
-      '<div class="center"><h2>' + esc(exercise(L.machinePrimary(state.exercises, e.id)).name) + '</h2><p class="muted small">' +
+      '<div class="center"><h2>' + esc(exercise(L.machinePrimary(state.exercises, e.id)).name) + maxBadge(e.id) + '</h2><p class="muted small">' +
       (e.type === 'timed' ? 'Süreli · her seferinde +' + L.timeStepOf(e) + ' sn' : isReps ? 'Vücut ağırlığı · tekrar' : 'Tekrar aralığı ' + r.min + '–' + r.max) + '</p></div>' +
       '<button class="icon-btn" data-action="edit-exercise" data-id="' + esc(e.id) + '" aria-label="Hareket ayarları">⚙︎</button></header>' +
       // Makineler (v30): her makinenin grafiği ve rekoru ayrı
@@ -1363,7 +1390,7 @@
         const on = id === ex.exerciseId;
         return '<button class="chip' + (on ? ' on' : '') + '" data-action="pick-machine" data-ex="' + i + '" data-id="' + esc(id) + '"' +
           '>' + esc(L.machineName(state.exercises, id)) +
-          (unitOf(exercise(id)) === 'lb' ? ' · lb' : '') + '</button>';
+          (unitOf(exercise(id)) === 'lb' ? ' · lb' : '') + (exercise(id).maxed ? ' <span class="max-dot" title="Makine bitti">MAX</span>' : '') + '</button>';
       }).join('') + '</div>'
       : '';
 
@@ -1439,7 +1466,7 @@
       active = setTip + '<div class="active-set">' +
         '<div class="active-head"><span>' + (d.isWarmup ? 'Isınma seti' : 'Set ' + n + (ex.targetSets ? ' / ' + ex.targetSets : '')) + '</span>' +
         '<button class="chip' + (d.isWarmup ? ' on' : '') + '" data-action="toggle-warmup" data-ex="' + i + '">Isınma</button></div>' +
-        target + bestLine + carryNote(ex, e, w, d) + capNote(plan, e) + straightNote(e, d) +
+        target + bestLine + maxNote(e, d) + carryNote(ex, e, w, d) + capNote(plan, e) + straightNote(e, d) +
         (timed ? stopwatchBox(i, d, tg) : '') +
         '<div class="steppers">' +
         stepper(weightLabel(e.type) + ' (' + unitOf(e) + ')', 'weight', i, L.fmtNum(d.weight)) +
@@ -1459,7 +1486,7 @@
     const cardAction = focused ? '' : ' data-action="focus" data-ex="' + i + '"';
     return '<section class="card' + (focused ? ' focused' : '') + (done ? ' complete' : '') + '" data-card="' + i + '"' + cardAction + '>' +
       '<div class="card-head" data-action="focus" data-ex="' + i + '">' +
-      '<h3>' + esc(e.name) + (done ? ' <span class="done-badge">✓</span>' : '') + '</h3>' +
+      '<h3>' + esc(e.name) + maxBadge(ex.exerciseId, mIds.length < 2) + (done ? ' <span class="done-badge">✓</span>' : '') + '</h3>' +
       '<button class="icon-btn small" data-action="exercise-menu" data-ex="' + i + '" aria-label="Hareket menüsü">⋯</button></div>' +
       machineChips + prevLine + '<div class="sets">' + doneSets + '</div>' + active + rest + addSet + '</section>';
   }
@@ -1489,6 +1516,13 @@
       esc(L.formatSet(e.type, c.mine)) + ' bu oranla büyütüldü.</p>';
   }
 
+  // v42: makine bitti
+  function maxNote(e, d) {
+    if (!e.maxed || d.isWarmup || e.type !== 'weighted') return '';
+    return '<p class="small max-note"><span class="max-badge">MAX</span> Makine bitti' + (e.maxWeight ? ' (' + L.fmtNum(e.maxWeight) + ' ' + unitOf(e) + ')' : '') +
+      ': ağırlık artmaz, hedef tekrarla artar. Tek kol / tek bacak ya da yavaş iniş ile zorlaştırabilirsin.</p>';
+  }
+
   // v41: önceki set geçen seferden kötü geçtiyse sonraki setin hedefi bir tekrar altında
   function capNote(plan, e) {
     const c = plan && plan.capped;
@@ -1499,7 +1533,7 @@
 
   // Düz setler (v39): ağırlığın ne zaman artacağını hatırlat
   function straightNote(e, d) {
-    if (targetMode() !== 'straight' || e.type !== 'weighted' || d.isWarmup) return '';
+    if (targetMode() !== 'straight' || e.type !== 'weighted' || d.isWarmup || e.maxed) return '';
     const r = L.repRange(e);
     return '<p class="muted small easy-set">Düz set · tüm setler ' + r.max + ' tekrara ulaşınca ağırlık artar.</p>';
   }
@@ -1578,7 +1612,7 @@
         const btn = (dir, label, off) => '<button class="mini" data-action="tpl-move" data-t="' + esc(t.id) + '" data-i="' + idx +
           '" data-dir="' + dir + '" aria-label="' + label + '"' + (off ? ' disabled' : '') + '>' + (dir < 0 ? '↑' : '↓') + '</button>';
         return '<div class="tpl-row">' +
-          '<button class="tpl-name" data-action="edit-exercise" data-id="' + esc(e.id) + '"><b>' + esc(e.name) + '</b>' +
+          '<button class="tpl-name" data-action="edit-exercise" data-id="' + esc(e.id) + '"><b>' + esc(e.name) + '</b>' + maxBadge(e.id, true) +
           (L.hasMachines(state.exercises, e.id) ? '<span class="muted small"> · ' + L.machineIds(state.exercises, e.id).length + ' makine</span>' : '') + '</button>' +
           // v38: planlanan set sayısı (kalıcı), dokununca −/+ paneli
           '<button class="mini sets-chip" data-action="tpl-sets" data-t="' + esc(t.id) + '" data-i="' + idx + '" aria-label="Planlanan set sayısı">' +
@@ -1594,7 +1628,7 @@
     }).join('');
     const others = Object.values(state.exercises).filter((e) => !e.archived && !e.groupOf && !inDay.has(e.id))
       .sort((a, b) => a.name.localeCompare(b.name, 'tr'))
-      .map((e) => '<button class="row-btn" data-action="edit-exercise" data-id="' + esc(e.id) + '"><b>' + esc(e.name) + '</b></button>')
+      .map((e) => '<button class="row-btn" data-action="edit-exercise" data-id="' + esc(e.id) + '"><b>' + esc(e.name) + '</b>' + maxBadge(e.id, true) + '</button>')
       .join('');
     const otherSection = others
       ? '<section class="card"><p class="section-label">Diğer hareketler</p>' +
@@ -1792,6 +1826,7 @@
       '<label class="field">Ağırlık adımı (' + unitOf(e) + ')<input name="weightStep" inputmode="decimal" value="' + esc(L.fmtNum(e.weightStep)) + '"></label>' +
       stepCheckBox(e.id, e.weightStep) +
       unitChips(e) +
+      maxField(e) +
       '<p class="muted small">Hedefi, rekoru ve grafiği diğer makinelerden ayrı tutulur.</p>' +
       '<div class="sheet-actions"><button type="button" class="ghost-btn danger" data-action="machine-remove">Makineyi kaldır</button>' +
       '<button type="submit" class="primary">Kaydet</button></div></form>';
@@ -1824,6 +1859,7 @@
       '<label class="field">' + '<span class="only-reps-inline">Ağırlık adımı (kg)</span><span class="only-timed-inline">Ek ağırlık adımı (kg)</span>' +
       '<input name="weightStep" inputmode="decimal" value="' + esc(L.fmtNum(e.weightStep)) + '"></label>' +
       (s.id && e.type === 'weighted' ? stepCheckBox(e.id, e.weightStep) : '') +
+      (s.id && (e.type === 'weighted' || e.type === 'bodyweight') ? maxField(e) : '') +
       (s.id ? machinesField(e) : '') +
       '<div class="field only-reps">Tekrar aralığı<div class="range-row">' +
       '<input name="repMin" inputmode="numeric" value="' + rr.min + '" aria-label="En az tekrar"><span>–</span>' +
@@ -1848,7 +1884,7 @@
       (multi ? '<label class="field">Bu makinenin adı<input name="machineName" value="' + esc(e.machineName || '') + '" placeholder="Makine 1" autocomplete="off"></label>' : '') +
       ids.map((id) => {
         const m = exercise(id);
-        return '<button type="button" class="row-btn" data-action="edit-exercise" data-id="' + esc(id) + '"><b>' + esc(L.machineName(state.exercises, id)) + '</b>' +
+        return '<button type="button" class="row-btn" data-action="edit-exercise" data-id="' + esc(id) + '"><b>' + esc(L.machineName(state.exercises, id)) + '</b>' + maxBadge(id) +
           '<span class="muted small"> · adım ' + esc(L.fmtNum(m.weightStep)) + ' ' + unitOf(m) + '</span></button>';
       }).join('') +
       '<button type="submit" class="ghost-btn" name="addMachine" value="1">+ Makine ekle</button>' +
@@ -2841,6 +2877,7 @@
         if (e.repMin !== rMin || e.repMax !== rMax || e.repOwn === undefined) e.repOwn = !(rMin === gr.min && rMax === gr.max);
         e.repMin = rMin; e.repMax = rMax;
       }
+      if (e.type === 'weighted') readMaxField(f, e); else { delete e.maxed; delete e.maxWeight; }
       // Makineler (v30): birim ve Makine 1'in adı; ad, tip ve aralıklar diğer makinelere de geçer
       if (f.get('unit')) { if (f.get('unit') === 'lb') e.unit = 'lb'; else delete e.unit; }
       if (f.has('machineName')) { const mn = String(f.get('machineName') || '').trim(); if (mn) e.machineName = mn; else delete e.machineName; }
@@ -2886,6 +2923,7 @@
       if (f.get('unit') === 'lb') m.unit = 'lb'; else delete m.unit;
       const mn = String(f.get('machineName') || '').trim();
       if (mn) m.machineName = mn; else delete m.machineName;
+      readMaxField(f, m);
       const aw = activeWorkout();
       if (aw) aw.exercises.forEach((x, xi) => { if (x.exerciseId === m.id) delete ui.drafts[xi]; });
       persist();
