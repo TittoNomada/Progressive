@@ -677,3 +677,12 @@ details.ins-why[open] summary { margin-bottom: 4px; }
 .all-sets { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
 .all-sets p { margin: 0 0 6px; }
 .all-sets .muted { margin-top: 6px; }
+
+/* v40: genel tekrar aralığı */
+.sheet form:has(input[name="type"][value="bodyweight"]:checked) .only-weighted { display: none; }
+.rep-link { margin: 6px 0 0; }
+.rep-steppers { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 8px 12px; margin: 12px 0 4px; }
+.rep-steppers .stepper-row { margin: 0; }
+.rep-own-label { margin: 14px 0 6px; }
+.rep-own { display: flex; flex-direction: column; gap: 6px; margin-bottom: 10px; }
+.rep-own .row-btn { display: flex; justify-content: space-between; }

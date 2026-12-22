@@ -7,7 +7,7 @@
   'use strict';
 
   // Her güncellemede artır (index.html'deki ?v= ve sw.js'deki VERSION ile aynı tut).
-  const APP_VERSION = 39;
+  const APP_VERSION = 40;
 
   const L = window.Logic;
   const Store = window.Store;
@@ -837,6 +837,7 @@
     'edit-set': 'Kaydettiğin bir sete dokunarak düzeltebilir ya da silebilirsin.',
     record: '🏆 işareti kişisel rekor: o set bu hareketteki tüm zamanların en iyisi.',
     drop: 'Setin hemen ardından ağırlığı düşürüp devam ettiysen kaydetmeden önce "+ Drop set", zorlanarak yaptığın yarım tekrarlar için "+ Yarım tekrar" (her dokunuş +1). Seti kaydedince onunla kaydedilir; set sayısına ve rekora girmez.',
+    'rep-range': 'Hareketlerin çoğu için genel tekrar aralığını buradan seç. Bir hareket farklı olsun istersen o hareketin ayarlarından aralığını değiştir; o hareket genel değişince etkilenmez.',
     'step-check': 'Ağırlık adımı doğru olsun: ısınma, hafif ağırlık ve −/+ önerileri buna göre hesaplanır. Altındaki örnek son setine göre ne önerileceğini gösterir.',
     backoff: 'Üst setten sonraki setler düşüş seti: hedef yok, amaç hacim. Set düzenini ⚙︎ Ayarlar → Set düzeni ve hedef\'ten değiştirebilirsin.',
     stopwatch: 'Başlat\'a bas, bitince "Seti kaydet": ölçülen süre otomatik yazılır. Hedef her sette geçen seferden biraz fazlası.',
@@ -1595,6 +1596,7 @@
           '<p class="muted small">Ör. son set 30 kg, ağırlık adımı 2,5 → ' + esc(L.fmtNum(30 - 2.5 * (state.settings.backoffSteps || 1))) + ' kg önerilir.</p>'
         : '') +
       '</section>' +
+      repRangeSection() +
       warmupSection() +
       '<section class="card"><p class="section-label">Haftalık kardiyo hedefi</p>' +
       stepperPlain('goal', state.settings.weeklyCardioGoal, 'dk') +
@@ -1633,6 +1635,35 @@
   }
 
   // Ayarlar → Isınma seti (v37, kullanıcı isteği)
+  // Ayarlar → Tekrar aralığı (genel) (v40, kullanıcı isteği): ağırlık × tekrar hareketlerinin çoğu bu aralıkla;
+  // harekete özel aralık hareketin panelinden. Genel değişince yalnızca genele bağlı hareketler değişir.
+  function repRangeSection() {
+    const g = L.generalRepRange(state);
+    const own = L.ownRepExercises(state);
+    const chips = L.REP_PRESETS.map(([a, b]) => '<button class="chip-tab' + (g.min === a && g.max === b ? ' on' : '') +
+      '" data-action="rep-preset" data-min="' + a + '" data-max="' + b + '">' + a + '–' + b + '</button>').join('');
+    return '<section class="card rep-settings"><p class="section-label">Tekrar aralığı (genel)</p>' + tip('rep-range') +
+      '<p class="muted small">Ağırlık × tekrar hareketlerinin hedefi bu aralıkla hesaplanır: üst sınıra ulaşınca ağırlık artar, alt sınırdan devam edilir.</p>' +
+      '<div class="chips-row">' + chips + '</div>' +
+      '<div class="rep-steppers"><span>En az</span>' + stepperPlain('rep-min', g.min, '') +
+      '<span>En çok</span>' + stepperPlain('rep-max', g.max, '') + '</div>' +
+      (own.length
+        ? '<p class="small rep-own-label">Kendi aralığı olanlar <span class="muted">(genel değişince bunlar değişmez)</span></p>' +
+          '<div class="rep-own">' + own.map((e) => '<button class="row-btn" data-action="edit-exercise" data-id="' + esc(e.id) + '">' + esc(e.name) +
+            ' <span class="muted">' + L.repRange(e).min + '–' + L.repRange(e).max + '</span></button>').join('') + '</div>' +
+          '<button class="ghost-btn" data-action="rep-all">Hepsini ' + g.min + '–' + g.max + ' yap</button>'
+        : '<p class="muted small">Tüm ağırlık hareketlerin genel aralıkta. Bir harekete özel aralık için hareketin ayarlarından değiştir.</p>') +
+      '</section>';
+  }
+
+  function setGeneralRange(min, max) {
+    const n = L.applyGeneralRepRange(state, { min, max });
+    ui.drafts = {};
+    persist();
+    render();
+    toast('Genel aralık ' + min + '–' + max + (n ? ' · ' + n + ' hareket güncellendi' : ''));
+  }
+
   function warmupSection() {
     const c = L.warmupConfig(state.settings.warmup);
     const chip = (m, label) => '<button class="chip-tab' + (c.mode === m ? ' on' : '') + '" data-action="wu-mode" data-m="' + m + '">' + label + '</button>';
@@ -1740,7 +1771,8 @@
 
   function sheetExercise(s) {
     if (s.id && exercise(s.id).groupOf) return sheetMachine(exercise(s.id));
-    const e = s.id ? exercise(s.id) : { name: '', type: 'weighted', weightStep: 2.5, machineSetting: '', repMin: 8, repMax: 12 };
+    const gr = L.generalRepRange(state);
+    const e = s.id ? exercise(s.id) : { name: '', type: 'weighted', weightStep: 2.5, machineSetting: '', repMin: gr.min, repMax: gr.max };
     const rr = L.repRange(e);
     const types = [['weighted', 'Ağırlık × tekrar'], ['bodyweight', 'Vücut ağırlığı'], ['timed', 'Süre']];
     // Yeni harekette hangi güne (Push / Pull) ekleneceği seçilir
@@ -1768,7 +1800,12 @@
       '<div class="field only-reps">Tekrar aralığı<div class="range-row">' +
       '<input name="repMin" inputmode="numeric" value="' + rr.min + '" aria-label="En az tekrar"><span>–</span>' +
       '<input name="repMax" inputmode="numeric" value="' + rr.max + '" aria-label="En çok tekrar"></div>' +
-      '<p class="muted small">Hedef önerisi için: üst sınıra ulaşınca ağırlık artırılır, alt sınırdan devam edilir.</p></div>' +
+      '<p class="muted small">Hedef önerisi için: üst sınıra ulaşınca ağırlık artırılır, alt sınırdan devam edilir.</p>' +
+      // v40: genel aralığa bağlı mı, harekete özel mi
+      '<p class="small only-weighted rep-link">' + (!s.id || L.followsGeneral(e, gr)
+        ? '<span class="muted">Genel aralık (' + gr.min + '–' + gr.max + '). Farklı girersen bu harekete özel olur; genel değişince değişmez.</span>'
+        : '<span class="muted">Bu harekete özel · genel ' + gr.min + '–' + gr.max + '.</span> <button type="button" class="link-btn" data-action="rep-to-general" data-id="' + esc(e.id) + '">Genele bağla</button>') +
+      '</p></div>' +
       '<div class="sheet-actions"><button type="button" class="ghost-btn" data-action="close-sheet">Vazgeç</button>' +
       '<button type="submit" class="primary">Kaydet</button></div></form>';
   }
@@ -2580,7 +2617,38 @@
       persist();
       render();
     },
+    'rep-preset': (el) => setGeneralRange(Number(el.dataset.min), Number(el.dataset.max)),
+    'rep-all': async () => {
+      const g = L.generalRepRange(state);
+      const own = L.ownRepExercises(state);
+      const ok = await ask({ title: 'Tüm hareketler ' + g.min + '–' + g.max + ' olsun mu?',
+        message: 'Kendi aralığı olan ' + own.length + ' hareket genel aralığa geçer ve bundan sonra genelle birlikte değişir.',
+        list: own.map((e) => e.name + ' ' + L.repRange(e).min + '–' + L.repRange(e).max),
+        ok: 'Hepsini ' + g.min + '–' + g.max + ' yap', cancel: 'Vazgeç' });
+      if (ok !== true) return;
+      L.applyGeneralRepRange(state, g, true);
+      ui.drafts = {};
+      persist();
+      render();
+      toast('Tüm hareketler ' + g.min + '–' + g.max);
+    },
+    'rep-to-general': (el) => {
+      const g = L.generalRepRange(state);
+      const f = el.closest('form');
+      // Panelde yalnızca kutuları genele çek; kaydedince genele bağlanır
+      f.querySelector('input[name="repMin"]').value = g.min;
+      f.querySelector('input[name="repMax"]').value = g.max;
+      el.parentElement.innerHTML = '<span class="muted">Genel aralık (' + g.min + '–' + g.max + '). Kaydet\'e basınca genele bağlanır.</span>';
+    },
     'plain-step': (el) => {
+      if (el.dataset.field === 'rep-min' || el.dataset.field === 'rep-max') {
+        const g = L.generalRepRange(state);
+        const d = Number(el.dataset.dir);
+        const min = el.dataset.field === 'rep-min' ? Math.min(g.max - 1, Math.max(1, g.min + d)) : g.min;
+        const max = el.dataset.field === 'rep-max' ? Math.min(50, Math.max(g.min + 1, g.max + d)) : g.max;
+        if (min !== g.min || max !== g.max) setGeneralRange(min, max);
+        return;
+      }
       if (el.dataset.field === 'bo-steps') {
         state.settings.backoffSteps = Math.min(5, Math.max(1, (state.settings.backoffSteps || 1) + Number(el.dataset.dir)));
         ui.drafts = {};
@@ -2728,7 +2796,7 @@
         if (!toWorkout && !t) { toast('Push ya da Pull seç'); return; }
         id = Store.uid('ex');
         state.exercises[id] = { id, name, type: 'weighted', weightStep: 2.5, machineSetting: '',
-          repMin: 8, repMax: 12, primaryMuscles: [], secondaryMuscles: [], archived: false, isCustom: true };
+          repMin: L.generalRepRange(state).min, repMax: L.generalRepRange(state).max, primaryMuscles: [], secondaryMuscles: [], archived: false, isCustom: true };
         if (t) {
           t.items.push({ exerciseId: id, targetSets: 3 });
           addedTo = t;
@@ -2739,12 +2807,17 @@
       if (step && step > 0) e.weightStep = step;
       e.type = f.get('type') || e.type;
       if (isTimed) e.timeStep = tStep;
-      else { e.repMin = rMin; e.repMax = rMax; }
+      else {
+        // v40: genelden farklı girilirse harekete özel; genelle aynıysa genele bağlı
+        const gr = L.generalRepRange(state);
+        if (e.repMin !== rMin || e.repMax !== rMax || e.repOwn === undefined) e.repOwn = !(rMin === gr.min && rMax === gr.max);
+        e.repMin = rMin; e.repMax = rMax;
+      }
       // Makineler (v30): birim ve Makine 1'in adı; ad, tip ve aralıklar diğer makinelere de geçer
       if (f.get('unit')) { if (f.get('unit') === 'lb') e.unit = 'lb'; else delete e.unit; }
       if (f.has('machineName')) { const mn = String(f.get('machineName') || '').trim(); if (mn) e.machineName = mn; else delete e.machineName; }
       L.machineIds(state.exercises, id, true).slice(1).forEach((mid) => {
-        Object.assign(state.exercises[mid], { name: e.name, type: e.type, repMin: e.repMin, repMax: e.repMax, timeStep: e.timeStep });
+        Object.assign(state.exercises[mid], { name: e.name, type: e.type, repMin: e.repMin, repMax: e.repMax, repOwn: e.repOwn, timeStep: e.timeStep });
         if (e.timeStep === undefined) delete state.exercises[mid].timeStep;
       });
       const addMachine = ev.submitter && ev.submitter.name === 'addMachine';
@@ -2752,7 +2825,7 @@
       if (addMachine) {
         newMachine = Store.uid('ex');
         state.exercises[newMachine] = { id: newMachine, name: e.name, type: e.type, weightStep: e.weightStep, machineSetting: '',
-          repMin: e.repMin, repMax: e.repMax, primaryMuscles: [], secondaryMuscles: [], archived: false, isCustom: true, groupOf: id };
+          repMin: e.repMin, repMax: e.repMax, repOwn: e.repOwn, primaryMuscles: [], secondaryMuscles: [], archived: false, isCustom: true, groupOf: id };
         if (e.unit) state.exercises[newMachine].unit = e.unit;
         if (e.timeStep) state.exercises[newMachine].timeStep = e.timeStep;
         e.machineIds = (e.machineIds || []).concat(newMachine);

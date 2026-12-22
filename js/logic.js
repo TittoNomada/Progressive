@@ -258,6 +258,58 @@
     return { min, max };
   }
 
+  // Genel tekrar aralığı (v40, kullanıcı isteği): ağırlık × tekrar hareketlerinin çoğu bu aralıkla gider,
+  // bazı hareketler kendi aralığını tutar. settings.repRange yoksa en sık kullanılan aralık (yoksa 8–12).
+  // Hareket genele bağlıysa (repOwn false ya da tanımsız ve aralığı genelle aynı) genel değişince o da değişir.
+  const REP_PRESETS = [[5, 9], [6, 10], [8, 12], [10, 15]];
+  function rangeOk(r) { return !!r && r.min > 0 && r.max > r.min && r.max <= 50; }
+  function repTracked(ex) { return !!ex && ex.type === 'weighted'; }
+  function generalRepRange(state) {
+    const st = state && state.settings && state.settings.repRange;
+    if (rangeOk(st)) return { min: st.min, max: st.max };
+    const counts = {};
+    let best = null;
+    Object.values((state && state.exercises) || {}).forEach((ex) => {
+      if (!repTracked(ex) || ex.groupOf || ex.retired || ex.archived) return;
+      const r = repRange(ex);
+      const k = r.min + '-' + r.max;
+      counts[k] = (counts[k] || 0) + 1;
+      if (!best || counts[k] > counts[best]) best = k;
+    });
+    if (!best) return { min: 8, max: 12 };
+    const [min, max] = best.split('-').map(Number);
+    return { min, max };
+  }
+  function followsGeneral(ex, general) {
+    if (!repTracked(ex) || ex.repOwn === true) return false;
+    const r = repRange(ex);
+    return ex.repOwn === false ? true : r.min === general.min && r.max === general.max;
+  }
+  // Genel aralığı değiştir: genele bağlı hareketler (makineleri dahil) yeni aralığa geçer; kendi aralığı olanlar kalır.
+  // all: true → hepsi genele çekilir. Dönüş: değişen hareket sayısı (ana hareketler).
+  function applyGeneralRepRange(state, range, all) {
+    if (!rangeOk(range)) return 0;
+    const old = generalRepRange(state);
+    let n = 0;
+    Object.values(state.exercises).forEach((ex) => {
+      if (!repTracked(ex)) return;
+      if (all || followsGeneral(ex, old)) {
+        const r = repRange(ex);
+        if (!ex.groupOf && (r.min !== range.min || r.max !== range.max)) n++;
+        ex.repMin = range.min;
+        ex.repMax = range.max;
+        ex.repOwn = false;
+      }
+    });
+    state.settings.repRange = { min: range.min, max: range.max };
+    return n;
+  }
+  // Genelden farklı aralığı olan ana hareketler (Ayarlar'da liste)
+  function ownRepExercises(state) {
+    const g = generalRepRange(state);
+    return Object.values(state.exercises).filter((ex) => repTracked(ex) && !ex.groupOf && !ex.retired && !ex.archived && !followsGeneral(ex, g));
+  }
+
   function timeStepOf(ex) {
     return ex && ex.timeStep > 0 ? ex.timeStep : 5;
   }
@@ -1064,7 +1116,7 @@
 
   return {
     E1RM_MAX_REPS, fmtNum, parseNum, formatSet, formatSetFull, dropDraft, bestEver, stepValue,
-    positionBests, reorderDayItems, stepPlannedSets, weightStepCheck, countsAsCardio, PLANNED_SETS_MAX, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
+    positionBests, reorderDayItems, stepPlannedSets, REP_PRESETS, generalRepRange, followsGeneral, applyGeneralRepRange, ownRepExercises, weightStepCheck, countsAsCardio, PLANNED_SETS_MAX, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
     compareScores, totalLoad, compareSets, bestSet, trend, lastPerformance, prefill, periodRange,
     hasStrengthSets, cardioMinutes, summarize, daysSince, bodyWeightStatus, weeklyBodyWeight, MONTHS_TR, dateTr,
     backupFileName, relativeDay, dayKey, workingSetCount, workoutStats, history, periodLabel,
