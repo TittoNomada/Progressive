@@ -7,7 +7,7 @@
   'use strict';
 
   // Her güncellemede artır (index.html'deki ?v= ve sw.js'deki VERSION ile aynı tut).
-  const APP_VERSION = 43;
+  const APP_VERSION = 44;
 
   const L = window.Logic;
   const Store = window.Store;
@@ -656,53 +656,60 @@
   // Önden ve arkadan sade figür; her bölge çalışma seti × paya göre renklenir (gri hiç, mavi az → kırmızı çok).
   // Yollar figürün sol yarısı için (viewBox 120×260); sağ yarı aynalanır (x → 120 − x).
   const BODY = {
+    // v44: daha anatomik çizim (kendi çizimimiz; kullanıcının referanslarındaki gerçekçi kas biçimleri örnek alındı)
     silhouette: [
-      'M60 29 L53 31 Q42 37 33 39 Q24 41 22 50 L22 62 Q30 66 36 66 Q35 80 38 96 Q40 112 38 124 Q36 132 36 138 L60 142 Z',
-      'M22 44 Q16 50 18 64 Q19 80 21 92 Q17 99 17 110 Q17 124 18 136 L17 146 Q19 153 24 151 L25 139 Q30 120 32 101 Q33 93 33 88 Q36 74 36 62 Z',
-      'M36 134 Q33 160 35 190 Q36 199 37 206 Q35 224 38 242 L38 250 Q42 255 48 252 L48 244 Q51 224 51 206 Q52 200 52 196 Q56 170 59 142 Z',
+      'M60 28 C56 28 54 30 54 33 C50 37 42 39 36 40 C28 41 23 45 22 52 C21 60 21 66 22 72 C21 80 21 88 20 96 C18 106 17 116 17 126 L16 134 ' +
+      'C14 140 14 146 16 150 C18 153 21 153 22 150 L23 136 C25 126 27 114 28 104 C29 98 30 92 31 86 C32 80 33 74 34 70 C35 80 36 92 37 102 ' +
+      'C37 112 36 120 34 128 C32 140 32 156 33 170 C34 180 35 186 35 192 C34 204 33 214 35 226 C36 234 37 240 37 244 C36 248 37 252 42 252 ' +
+      'L50 252 C51 250 50 246 49 243 C49 236 50 228 50 218 C51 206 51 196 50 190 C52 178 55 160 57 146 C58 138 59 132 60 130 Z',
     ],
     front: {
-      'neck-flex': 'M54 27 Q56 33 52 39 L60 41 L60 29 Z',
-      'trap-up': 'M52 34 Q44 38 36 40 L46 42 Q50 40 53 38 Z',
-      'delt-ant': 'M36 42 Q28 42 26 50 Q27 58 31 62 Q35 54 40 47 Z',
-      'delt-lat': 'M26 46 Q21 50 22 60 Q25 62 27 62 Q25 54 28 47 Z',
-      'chest-clav': 'M41 45 Q50 42 59 44 L59 54 Q50 52 40 52 Z',
-      'chest-stern': 'M40 53 Q50 53 59 55 L59 72 Q50 76 42 72 Q36 66 37 58 Z',
-      'lats': 'M37 70 Q34 77 36 88 L40 86 Q39 78 41 73 Z',
-      'obliques': 'M40 80 Q37 94 39 108 Q42 116 47 118 L47 82 Q44 80 40 80 Z',
-      'abs': 'M48 76 L59 77 L59 121 Q53 121 49 117 Q48 100 48 76 Z',
-      'bi-short': 'M30 62 Q34 64 35 72 Q34 84 31 90 Q29 82 29 72 Z',
-      'bi-long': 'M26 62 Q29 63 29 72 Q29 82 30 90 Q25 86 24 76 Q24 66 26 62 Z',
-      'brachialis': 'M23 84 Q27 90 31 92 L28 96 Q23 93 22 87 Z',
-      'brachiorad': 'M22 97 Q26 96 28 99 Q25 112 21 124 Q18 112 19 102 Z',
-      'fa-flex': 'M29 99 Q32 101 31 108 Q28 124 24 137 L21 134 Q25 116 29 99 Z',
-      'adductors': 'M48 140 Q55 141 58 143 Q56 161 52 177 Q48 160 47 146 Z',
-      'rec-fem': 'M42 140 Q47 142 48 151 Q49 171 46 192 Q42 172 41 150 Z',
-      'vas-lat': 'M36 138 Q41 140 41 150 Q42 172 45 194 Q38 192 36 177 Q33 157 36 138 Z',
-      'vas-med': 'M48 177 Q51 185 50 196 Q47 199 45 196 Q46 186 48 177 Z',
-      'gastroc': 'M46 206 Q50 210 50 222 Q48 230 46 232 Q44 220 46 206 Z',
-      'soleus': 'M38 207 Q42 211 44 230 Q42 240 40 242 Q36 228 38 207 Z',
+      'neck-flex': 'M55 30 C56 34 56 37 54 41 L58 43 C58 38 58 33 57 29 Z',
+      'trap-up': 'M54 34 C49 38 43 40 37 41 C42 43 48 43 53 41 Z',
+      'delt-ant': 'M37 42 C31 43 27 46 26 52 C27 57 29 61 31 63 C33 56 36 50 40 46 Z',
+      'delt-lat': 'M25 47 C22 51 22 57 23 63 C25 65 27 65 28 64 C27 58 27 52 29 47 Z',
+      'chest-clav': 'M41 45 C47 43 53 43 59 44 L59 52 C53 51 46 51 40 52 C40 49 40 47 41 45 Z',
+      'chest-stern': 'M40 53 C46 52 53 52 59 53 L59 66 C55 70 49 71 44 69 C40 67 38 63 38 59 C38 57 39 55 40 53 Z',
+      'lats': 'M38 66 C36 71 36 78 37 86 L41 84 C40 78 40 72 42 69 Z',
+      'obliques': 'M42 72 C40 82 39 94 40 106 C42 114 45 118 49 120 C48 104 47 88 48 72 Z',
+      'abs': 'M49 71 L59 72 L59 120 C56 121 52 119 50 116 C49 104 48 86 49 71 Z',
+      'bi-short': 'M30 64 C33 67 34 73 33 80 C32 85 31 88 30 90 C29 84 29 76 29 68 Z',
+      'bi-long': 'M26 64 C28 66 29 72 29 80 C29 85 29 88 30 90 C26 87 24 81 24 74 C24 70 25 66 26 64 Z',
+      'brachialis': 'M23 82 C25 87 28 90 31 91 L29 95 C26 94 23 91 22 87 Z',
+      'brachiorad': 'M22 96 C25 95 28 97 29 99 C27 108 24 118 21 126 C19 118 19 106 20 100 Z',
+      'fa-flex': 'M29 99 C31 101 31 105 30 110 C28 120 26 128 24 134 L21 132 C24 122 27 110 29 99 Z',
+      'adductors': 'M50 132 C54 134 57 137 58 142 C57 154 55 166 52 176 C49 164 48 150 48 138 Z',
+      'rec-fem': 'M43 134 C46 137 48 143 48 152 C48 164 47 176 46 186 C43 176 41 162 41 150 C41 144 42 138 43 134 Z',
+      'vas-lat': 'M36 132 C40 134 42 140 41 150 C41 164 43 176 45 188 C40 186 37 180 35 170 C33 156 33 142 36 132 Z',
+      'vas-med': 'M48 170 C51 176 52 184 50 190 C47 192 45 190 45 186 C46 180 47 175 48 170 Z',
+      'gastroc': 'M47 198 C50 202 51 210 50 218 C49 224 47 228 46 230 C45 220 45 208 47 198 Z',
+      'soleus': 'M37 200 C40 204 42 214 43 226 C42 234 40 238 39 240 C36 228 35 214 37 200 Z',
     },
     back: {
-      'neck-ext': 'M54 26 L60 26 L60 38 L52 38 Z',
-      'trap-up': 'M52 34 Q44 38 34 42 Q46 44 56 46 L60 46 L60 37 Z',
-      'trap-mid': 'M42 45 L60 47 L60 63 Q52 60 45 53 Z',
-      'trap-low': 'M47 56 Q54 62 60 64 L60 86 Q54 74 47 59 Z',
-      'rhomboids': 'M52 49 L58 50 L58 61 L53 58 Z',
-      'rotator-cuff': 'M37 48 Q45 48 48 54 Q46 62 40 62 Q35 56 37 48 Z',
-      'delt-post': 'M34 42 Q26 44 25 52 Q27 58 30 60 Q34 52 38 46 Z',
-      'delt-lat': 'M25 46 Q20 50 21 60 Q24 62 26 61 Q25 54 27 47 Z',
-      'lats': 'M38 63 Q46 64 57 84 L57 100 Q50 102 44 98 Q38 86 36 72 Z',
-      'erectors': 'M54 86 L60 87 L60 121 L54 121 Q53 104 54 86 Z',
-      'tri-long': 'M29 60 Q33 64 33 74 Q32 84 30 90 Q28 80 28 70 Z',
-      'tri-lat': 'M25 60 Q28 62 28 72 Q28 82 29 90 Q24 86 23 76 Q23 66 25 60 Z',
-      'tri-med': 'M24 88 Q29 90 31 94 L27 97 Q24 94 23 90 Z',
-      'fa-ext': 'M21 98 Q27 98 30 102 Q27 120 23 136 L19 134 Q17 114 21 98 Z',
-      'glute-med': 'M39 121 Q48 119 55 123 Q48 128 40 132 Z',
-      'glute-max': 'M40 128 Q50 124 59 128 L59 150 Q50 156 41 150 Q37 140 40 128 Z',
-      'hams': 'M40 154 Q50 158 58 156 Q57 176 54 198 Q46 200 40 196 Q38 176 40 154 Z',
-      'gastroc': 'M40 204 Q49 202 54 206 Q54 222 49 230 Q43 230 40 222 Q38 212 40 204 Z',
-      'soleus': 'M41 228 Q47 232 53 228 Q52 240 50 246 Q44 246 42 240 Z',
+      'neck-ext': 'M55 27 L60 27 L60 39 L53 39 C54 35 55 31 55 27 Z',
+      'trap-up': 'M53 33 C48 38 41 40 34 42 C42 45 50 47 56 48 L60 48 L60 36 Z',
+      'trap-mid': 'M40 45 C47 46 54 47 60 48 L60 64 C54 61 48 56 42 50 Z',
+      'trap-low': 'M46 56 C52 62 57 66 60 66 L60 88 C56 78 51 68 46 58 Z',
+      'rhomboids': 'M51 50 L58 51 L58 62 C55 61 53 59 51 56 Z',
+      'rotator-cuff': 'M37 48 C42 47 46 49 48 54 C47 59 44 63 40 63 C37 59 36 53 37 48 Z',
+      'delt-post': 'M35 42 C29 43 25 47 25 53 C26 58 28 61 30 62 C32 55 35 49 39 46 Z',
+      'delt-lat': 'M24 47 C21 51 21 57 22 63 C24 65 26 65 27 64 C26 58 26 52 28 47 Z',
+      'lats': 'M38 64 C44 65 50 72 57 84 L57 100 C52 102 46 101 42 98 C39 88 37 76 37 68 Z',
+      'erectors': 'M54 86 L60 87 L60 122 L55 122 C54 110 53 98 54 86 Z',
+      'tri-long': 'M29 62 C32 66 33 72 33 79 C32 85 31 89 30 92 C28 84 28 74 28 66 Z',
+      'tri-lat': 'M25 62 C27 64 28 70 28 78 C28 84 29 88 30 92 C26 89 23 83 23 76 C23 70 24 65 25 62 Z',
+      'tri-med': 'M23 88 C26 91 29 93 31 94 L28 98 C25 96 23 93 22 90 Z',
+      'fa-ext': 'M21 98 C25 97 29 99 30 102 C28 114 25 124 22 134 L19 132 C17 120 18 108 21 98 Z',
+      'glute-med': 'M37 120 C44 118 50 119 55 123 C48 126 42 129 38 132 C37 128 37 124 37 120 Z',
+      'glute-max': 'M39 128 C45 124 52 124 59 127 L59 148 C53 154 46 154 41 150 C37 144 37 136 39 128 Z',
+      'hams': 'M39 154 C45 157 52 157 57 155 C56 168 54 180 51 190 C46 192 41 190 38 186 C37 174 37 164 39 154 Z',
+      'gastroc': 'M38 196 C44 193 49 194 51 198 C52 210 50 220 47 228 C42 229 39 224 38 216 C37 208 37 202 38 196 Z',
+      'soleus': 'M39 226 C43 230 47 231 50 228 C50 236 49 242 48 246 C44 246 41 244 40 240 Z',
+    },
+    // Dokunulmayan çizgiler: karın bölmeleri, göğüs alt kenarı, omurga, kalf başları, hamstring ayrımı
+    lines: {
+      front: ['M49 82 L59 83', 'M49 93 L59 94', 'M49 104 L59 105', 'M44 69 C49 71 55 70 59 66'],
+      back: ['M60 40 L60 124', 'M44 195 C45 205 45 216 44 226', 'M46 158 C46 170 46 180 45 190'],
     },
   };
   // Haftalık set eşikleri (araştırmalar: kas başına haftada ~10 set ve üstü bol). Tek antrenmanda daha düşük.
@@ -719,19 +726,40 @@
     const paths = BODY[view];
     const lvl = (id) => L.muscleLevel(byRegion[id] || 0, MM_THRESHOLDS[scale]);
     const sil = BODY.silhouette.map((d) => '<path class="mm-sil" d="' + d + '"/><path class="mm-sil" d="' + mirrorPath(d) + '"/>').join('') +
-      '<circle class="mm-sil" cx="60" cy="15" r="11"/>';
+      '<ellipse class="mm-sil" cx="60" cy="15" rx="9.5" ry="12"/>';
+    const lines = (BODY.lines[view] || []).map((d) => '<path class="mm-line" d="' + d + '"/>' + (d.startsWith('M60 ') ? '' : '<path class="mm-line" d="' + mirrorPath(d) + '"/>')).join('');
     const regs = Object.entries(paths).map(([id, d]) => {
       const cls = 'mm-r mm-l' + lvl(id) + (sel === id ? ' sel' : '');
       return '<path class="' + cls + '" data-action="mm-sel" data-r="' + id + '" d="' + d + '"/>' +
         '<path class="' + cls + '" data-action="mm-sel" data-r="' + id + '" d="' + mirrorPath(d) + '"/>';
     }).join('');
-    return '<svg class="mm-fig" viewBox="0 0 120 260" role="img" aria-label="' + (view === 'front' ? 'Önden' : 'Arkadan') + ' kas haritası">' + sil + regs + '</svg>';
+    return '<svg class="mm-fig" viewBox="0 0 120 260" role="img" aria-label="' + (view === 'front' ? 'Önden' : 'Arkadan') + ' kas haritası">' + sil + regs + lines + '</svg>';
+  }
+
+  // v44 (kullanıcı isteği): programın kas haritası, plana göre. Her güç günü haftada kaç kez (template.perWeek;
+  // girilmemişse son 4 haftadaki sıklık) × planlanan set sayısı. Programı değiştirmeden önce neyin eksik kaldığını gösterir.
+  function perWeekOf(t) {
+    return typeof t.perWeek === 'number' ? t.perWeek : L.templateFrequency(state.workouts, t.id, new Date());
+  }
+
+  function programMapCard() {
+    const days = state.templates.filter((t) => t.kind === 'strength');
+    if (!days.length) return '';
+    const total = days.reduce((n, t) => n + perWeekOf(t), 0);
+    const rows = days.map((t) => '<div class="plan-freq"><span>' + esc(t.name) + '</span><div class="stepper-row inline">' +
+      '<button class="step" data-action="plan-freq" data-t="' + esc(t.id) + '" data-dir="-1"' + (perWeekOf(t) <= 0 ? ' disabled' : '') + ' aria-label="Bir azalt">−</button>' +
+      '<span class="plain-val">' + perWeekOf(t) + '×</span>' +
+      '<button class="step" data-action="plan-freq" data-t="' + esc(t.id) + '" data-dir="1"' + (perWeekOf(t) >= 7 ? ' disabled' : '') + ' aria-label="Bir artır">+</button></div></div>').join('');
+    const extra = '<p class="muted small">Haftada kaç kez yapıyorsun? Harita bu plana ve günlerdeki set sayılarına göre çizilir.</p>' +
+      '<div class="plan-freqs">' + rows + '</div><p class="muted small">Toplam haftada ' + total + ' güç günü' +
+      (days.some((t) => typeof t.perWeek !== 'number') ? ' · girilmeyenler son 4 haftandan' : '') + '.</p>';
+    return muscleMapCard(L.planWorkouts(state.templates, perWeekOf), 'week', 1, 'Programın kas haritası', extra, { always: true, plan: true });
   }
 
   // workouts: haritaya giren antrenmanlar; scale: 'week' (haftalık ortalamaya göre) | 'workout'; weeks: dönemdeki hafta sayısı
-  function muscleMapCard(workouts, scale, weeks, title) {
+  function muscleMapCard(workouts, scale, weeks, title, extra, opts) {
     const v = L.muscleVolume(workouts, state.exercises, Muscles);
-    if (!v.sets && !v.unmapped.length) return '';
+    if (!v.sets && !v.unmapped.length && !(opts && opts.always)) return '';
     const per = {};
     for (const [k, val] of Object.entries(v.byRegion)) per[k] = scale === 'week' ? val / (weeks || 1) : val;
     const sel = ui.mmSel && regionOf(ui.mmSel) ? ui.mmSel : null;
@@ -754,11 +782,11 @@
       .map((r) => '<button class="mm-chip" data-action="mm-sel" data-r="' + r.id + '">' + esc(r.name) + ' <span class="muted">' + one(per[r.id] || 0) + '</span></button>').join('');
     const legend = '<div class="mm-legend">' + MM_LEVEL_NAMES.map((n, i) => '<span><i class="mm-l' + i + '"></i>' + n + '</span>').join('') + '</div>';
     const th = MM_THRESHOLDS[scale];
-    return '<section class="card mm-card"><p class="section-label">' + esc(title) + '</p>' + tip('muscle-map') +
+    return '<section class="card mm-card"><p class="section-label">' + esc(title) + '</p>' + tip('muscle-map') + (extra || '') +
       '<div class="mm-figs">' + figureSvg('front', per, scale, sel) + figureSvg('back', per, scale, sel) + '</div>' +
       '<div class="mm-caption muted small"><span>Önden</span><span>Arkadan</span></div>' + legend +
       '<p class="muted small">Renk: ' + (scale === 'week' ? 'haftada' : 'bu antrenmanda') + ' kas başına set (ana kas tam, yardımcı kas payı kadar). ' +
-      'Az &lt;' + L.fmtNum(th[1]) + ', orta ' + L.fmtNum(th[1]) + '–' + L.fmtNum(th[2]) + ', iyi ' + L.fmtNum(th[2]) + '–' + L.fmtNum(th[3]) + ', çok ' + L.fmtNum(th[3]) + '+.</p>' +
+      (opts && opts.plan ? 'Plana göre, haftada. ' : '') + 'Az &lt;' + L.fmtNum(th[1]) + ', orta ' + L.fmtNum(th[1]) + '–' + L.fmtNum(th[2]) + ', iyi ' + L.fmtNum(th[2]) + '–' + L.fmtNum(th[3]) + ', çok ' + L.fmtNum(th[3]) + '+.</p>' +
       detail +
       (low ? '<p class="small mm-low-label">' + (scale === 'week' ? 'Eksik kalanlar' : 'Bu antrenmanda az çalışanlar') + '</p><div class="mm-low">' + low + '</div>' : '') +
       (v.unmapped.length ? '<p class="muted small">Haritada yok: ' + v.unmapped.map((id) => esc(exercise(id).name)).join(', ') +
@@ -1362,7 +1390,10 @@
     const mmWorkouts = state.workouts.filter((w) => w.endedAt && (ui.ovGroup === 'all' || !ui.ovGroup || w.templateId === ui.ovGroup) &&
       new Date(w.startedAt) >= range.start && new Date(w.startedAt) < range.end);
     const mmDays = Math.max(7, Math.min(daysInPeriod, Math.ceil((Math.min(now, range.end) - range.start) / 86400000)));
-    const muscleMap = muscleMapCard(mmWorkouts, 'week', kind === 'week' ? 1 : mmDays / 7, 'Kas haritası');
+    // v44 (kullanıcı isteği): haftada tek haftanın haritası yanıltıcı, yalnızca ay görünümünde
+    const muscleMap = (kind === 'month' ? muscleMapCard(mmWorkouts, 'week', mmDays / 7, 'Kas haritası · bu ay')
+      : '<p class="muted small mm-hint">Gerçekleşen kas haritası ay görünümünde: <button class="link-btn" data-action="ov-kind" data-k="month">Aya geç</button></p>') +
+      programMapCard();
 
     return '<header class="top"><div><h1>Özet</h1></div><div class="segmented">' + seg('week', 'Hafta') + seg('month', 'Ay') + '</div></header>' +
       groupChips(ui.ovGroup, 'ov-group') +
@@ -2519,6 +2550,13 @@
       openSheet({ type: 'exercise-menu', ex: i, origSets: w.exercises[i].targetSets });
     },
     'edit-exercise': (el) => openSheet({ type: 'exercise', id: el.dataset.id }),
+    'plan-freq': (el) => {
+      const t = template(el.dataset.t);
+      if (!t) return;
+      t.perWeek = Math.max(0, Math.min(7, perWeekOf(t) + Number(el.dataset.dir)));
+      persist();
+      render();
+    },
     'mm-sel': (el) => {
       ui.mmSel = ui.mmSel === el.dataset.r ? null : el.dataset.r;
       render();

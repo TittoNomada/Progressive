@@ -939,6 +939,30 @@
     return { byRegion, contrib, unmapped, sets };
   }
 
+  // Programın haftalık planı (v44, kullanıcı isteği): her güç günü haftada perWeek kez, her hareket planlanan set sayısıyla.
+  // muscleVolume'a verilecek sanal antrenmanlar döner (gün × haftalık sıklık kadar ağırlıkla).
+  function planWorkouts(templates, perWeekOf) {
+    const out = [];
+    for (const t of templates || []) {
+      if (t.kind !== 'strength') continue;
+      const n = Math.max(0, Number(perWeekOf(t)) || 0);
+      if (!n) continue;
+      out.push({ templateId: t.id, exercises: t.items.map((it) => ({
+        exerciseId: it.exerciseId,
+        sets: Array.from({ length: Math.round((it.targetSets || 3) * n) }, () => ({ isWarmup: false, reps: 1, weight: 0 })),
+      })) });
+    }
+    return out;
+  }
+
+  // Bir günün son 4 haftada haftada kaç kez yapıldığı (yuvarlanmış); plan girilmemişse başlangıç değeri
+  function templateFrequency(workouts, templateId, now, days) {
+    const d = days || 28;
+    const from = new Date(new Date(now).getTime() - d * 86400000);
+    const n = (workouts || []).filter((w) => w.endedAt && w.templateId === templateId && new Date(w.startedAt) >= from && new Date(w.startedAt) <= new Date(now)).length;
+    return Math.round(n / (d / 7));
+  }
+
   // Renk kademesi: 0 = hiç, 1..n = eşiklerden kaçını geçtiği (eşikler artan)
   function muscleLevel(value, thresholds) {
     if (!(value > 0)) return 0;
@@ -1282,7 +1306,7 @@
 
   return {
     E1RM_MAX_REPS, fmtNum, parseNum, formatSet, formatSetFull, dropDraft, bestEver, stepValue,
-    positionBests, reorderDayItems, stepPlannedSets, guessMovement, movementOf, muscleVolume, muscleLevel, heaviestWeight, machineCarry, REP_PRESETS, generalRepRange, followsGeneral, applyGeneralRepRange, ownRepExercises, weightStepCheck, countsAsCardio, PLANNED_SETS_MAX, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
+    positionBests, reorderDayItems, stepPlannedSets, guessMovement, movementOf, muscleVolume, muscleLevel, planWorkouts, templateFrequency, heaviestWeight, machineCarry, REP_PRESETS, generalRepRange, followsGeneral, applyGeneralRepRange, ownRepExercises, weightStepCheck, countsAsCardio, PLANNED_SETS_MAX, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
     compareScores, totalLoad, compareSets, bestSet, trend, lastPerformance, prefill, periodRange,
     hasStrengthSets, cardioMinutes, summarize, daysSince, bodyWeightStatus, weeklyBodyWeight, MONTHS_TR, dateTr,
     backupFileName, relativeDay, dayKey, workingSetCount, workoutStats, history, periodLabel,

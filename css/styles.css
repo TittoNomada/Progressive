@@ -717,3 +717,13 @@ details.ins-why[open] summary { margin-bottom: 4px; }
 .sheet select { width: 100%; padding: 10px; border-radius: 10px; background: var(--surface-2); color: var(--text); border: 1px solid var(--line); font-size: 15px; margin-top: 6px; }
 .mm-legend i.mm-l0 { background: #3a404c; } .mm-legend i.mm-l1 { background: #3b6fd6; } .mm-legend i.mm-l2 { background: #8a63d2; }
 .mm-legend i.mm-l3 { background: #e0803a; } .mm-legend i.mm-l4 { background: #e5484d; }
+
+/* v44: kas haritası çizimi */
+.mm-line { fill: none; stroke: var(--bg); stroke-width: 0.7; stroke-linecap: round; pointer-events: none; opacity: .8; }
+.mm-r { stroke-linejoin: round; }
+.mm-hint { margin: 4px 4px 12px; }
+
+.plan-freqs { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.plan-freq { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.plan-freq .step { width: 44px; height: 40px; }
+.plan-freq .plain-val { min-width: 44px; }
