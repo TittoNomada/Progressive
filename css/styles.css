@@ -700,7 +700,7 @@ details.ins-why[open] summary { margin-bottom: 4px; }
 .mm-figs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 6px 0 0; }
 .mm-fig { width: 100%; height: auto; max-height: 380px; display: block; isolation: isolate; }
 .mm-r { stroke: none; cursor: pointer; mix-blend-mode: multiply; fill-opacity: .82; }
-.mm-r.sel { stroke: #fff; stroke-width: 3; mix-blend-mode: normal; fill-opacity: .6; }
+.mm-sel-line { fill: none; stroke: #fff; stroke-width: 3; stroke-linejoin: round; pointer-events: none; }
 .mm-l0 { fill: transparent; }
 .mm-l1 { fill: #3b6fd6; }
 .mm-l2 { fill: #8a63d2; }
@@ -725,3 +725,10 @@ details.ins-why[open] summary { margin-bottom: 4px; }
 .plan-freq { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .plan-freq .step { width: 44px; height: 40px; }
 .plan-freq .plain-val { min-width: 44px; }
+
+/* v46: Kaslar sekmesi */
+.mm-big { margin: 4px 0 12px; }
+.mm-big .mm-fig { max-height: none; width: 100%; margin: 0 auto 10px; }
+.mm-sticky { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 6px 0 2px; }
+.mm-sticky .mm-detail { margin: 0 0 6px; }
+.mm-sticky .mm-legend { margin-bottom: 4px; }

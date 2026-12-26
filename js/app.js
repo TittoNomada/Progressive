@@ -7,7 +7,7 @@
   'use strict';
 
   // Her güncellemede artır (index.html'deki ?v= ve sw.js'deki VERSION ile aynı tut).
-  const APP_VERSION = 45;
+  const APP_VERSION = 46;
 
   const L = window.Logic;
   const Store = window.Store;
@@ -19,6 +19,7 @@
     view: state.activeWorkoutId ? 'workout' : 'home', // home | workout | summary | settings | history | detail | overview | exercise
     detailId: null,     // geçmişte açık antrenman
     ovKind: 'week',     // özet: 'week' | 'month'
+    mmKind: 'plan',     // Görünüm sekmesi (v46): 'plan' | 'month'
     ovOffset: 0,        // özet: 0 = bu dönem, -1 = önceki ...
     histGroup: 'all',   // geçmiş sekmesi: 'all' ya da şablon id'si
     ovGroup: 'all',     // özet sekmesi
@@ -500,7 +501,7 @@
 
   // ---------- Ekranlar ----------
 
-  const TAB_VIEWS = ['home', 'history', 'overview'];
+  const TAB_VIEWS = ['home', 'history', 'overview', 'muscles'];
 
   function render() {
     // İlk açılış (v19): kurulum bitmeden başka ekran yok
@@ -542,6 +543,7 @@
       : ui.view === 'history' ? renderHistory()
       : ui.view === 'detail' ? renderDetail()
       : ui.view === 'overview' ? renderOverview()
+      : ui.view === 'muscles' ? renderMuscles()
       : ui.view === 'exercise' ? renderExercisePage()
       : renderHome();
   }
@@ -552,12 +554,13 @@
     home: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 7v10M3.5 9.5v5M17.5 7v10M20.5 9.5v5M6.5 12h11"/></svg>',
     history: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>',
     overview: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg>',
+    muscles: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.5" r="2"/><path d="M5 8.5c2.5 1 4.5 1.3 7 1.3s4.5-.3 7-1.3M12 9.8v5.2M9 21l1.5-6h3L15 21M8.5 10l-1 5M15.5 10l1 5"/></svg>',
   };
 
   function renderTabbar() {
     const tab = (v, label) => '<button class="tab' + (ui.view === v ? ' on' : '') + '" data-action="tab" data-v="' + v + '"' +
       (ui.view === v ? ' aria-current="page"' : '') + '>' + ICONS[v] + '<span>' + label + '</span></button>';
-    return '<nav class="tabbar">' + tab('home', 'Antrenman') + tab('history', 'Geçmiş') + tab('overview', 'Özet') + '</nav>';
+    return '<nav class="tabbar">' + tab('home', 'Antrenman') + tab('history', 'Geçmiş') + tab('overview', 'Özet') + tab('muscles', 'Görünüm') + '</nav>';
   }
 
   // ---------- Geçmiş ----------
@@ -658,7 +661,6 @@
   // görsel pikselinde; sağ yarı aynalanır (x → 433 − x). Gri = renk yok (hiç), mavi az → kırmızı çok.
   const BODY = {
     front: {
-      'neck-flex': 'M176 102 C176.7 99.7 178.3 96 184 104 C189.7 112 206.3 141.2 210 150 C213.7 158.8 208 156.8 206 157 C204 157.2 202.3 157.5 198 151 C193.7 144.5 183.7 126.2 180 118 C176.3 109.8 175.3 104.3 176 102 Z',
       'trap-up': 'M176 122 C178.3 122.7 183.3 135.3 182 140 C180.7 144.7 174.7 147.5 168 150 C161.3 152.5 144.7 155.7 142 155 C139.3 154.3 147.7 149.2 152 146 C156.3 142.8 164 140 168 136 C172 132 173.7 121.3 176 122 Z',
       'delt-ant': 'M162 160 C161.3 156.7 152.3 156.2 148 156 C143.7 155.8 139.2 155.7 136 159 C132.8 162.3 130.7 169.8 129 176 C127.3 182.2 126.8 190 126 196 C125.2 202 123.2 210 124 212 C124.8 214 128.2 211.3 131 208 C133.8 204.7 137.5 197.3 141 192 C144.5 186.7 148.5 181.3 152 176 C155.5 170.7 162.7 163.3 162 160 Z',
       'delt-lat': 'M134 157 C132 154.8 121.2 159 116 162 C110.8 165 106.3 169.5 103 175 C99.7 180.5 97 188.8 96 195 C95 201.2 94.7 208.5 97 212 C99.3 215.5 105.7 215.8 110 216 C114.3 216.2 120.3 216.5 123 213 C125.7 209.5 125.2 201.3 126 195 C126.8 188.7 126.7 181.3 128 175 C129.3 168.7 136 159.2 134 157 Z',
@@ -677,17 +679,17 @@
       'adductors': 'M180 436 C184.5 431.2 199.2 437 203 446 C206.8 455 203.8 475.2 203 490 C202.2 504.8 200.8 526.7 198 535 C195.2 543.3 189.3 542.5 186 540 C182.7 537.5 179.7 530.8 178 520 C176.3 509.2 175.7 489 176 475 C176.3 461 175.5 440.8 180 436 Z',
       'gastroc': 'M178 660 C180.3 653.3 185.7 663.3 188 670 C190.3 676.7 192 689.2 192 700 C192 710.8 190.3 727.5 188 735 C185.7 742.5 180.3 749.2 178 745 C175.7 740.8 174 724.2 174 710 C174 695.8 175.7 666.7 178 660 Z',
       'soleus': 'M176 746 C178.2 740.8 184.7 734.2 186 739 C187.3 743.8 185.3 765.7 184 775 C182.7 784.3 179.8 795.8 178 795 C176.2 794.2 173.3 778.2 173 770 C172.7 761.8 173.8 751.2 176 746 Z',
+      'neck-flex': 'M177 110 C179 107 185 102 191 108 C197 114 210.3 137.5 213 146 C215.7 154.5 210.2 158 207 159 C203.8 160 198.7 157.5 194 152 C189.3 146.5 181.8 133 179 126 C176.2 119 175 113 177 110 Z',
     },
     back: {
-      'neck-ext': 'M196 92 C199 87.3 212.7 86.7 216 92 C219.3 97.3 219 119.3 216 124 C213 128.7 201.3 125.3 198 120 C194.7 114.7 193 96.7 196 92 Z',
-      'trap-up': 'M198 96 C203.7 91.7 213 90 216 96 C219 102 220.3 124.7 216 132 C211.7 139.3 198.5 137 190 140 C181.5 143 173.3 147.8 165 150 C156.7 152.2 140.8 154.7 140 153 C139.2 151.3 153 145.2 160 140 C167 134.8 175.7 129.3 182 122 C188.3 114.7 192.3 100.3 198 96 Z',
+      'trap-up': 'M207 80 C210 75 214.5 71.3 216 80 C217.5 88.7 220.3 122 216 132 C211.7 142 198.5 137 190 140 C181.5 143 173.3 147.8 165 150 C156.7 152.2 140.8 154.7 140 153 C139.2 151.3 152.8 144.7 160 140 C167.2 135.3 176.7 130 183 125 C189.3 120 194 117.5 198 110 C202 102.5 204 85 207 80 Z',
       'trap-mid': 'M142 154 C142.8 150.8 157 153 165 151 C173 149 181.5 144.5 190 142 C198.5 139.5 211.7 123.8 216 136 C220.3 148.2 219.5 203.5 216 215 C212.5 226.5 201.8 209.8 195 205 C188.2 200.2 180.8 191.8 175 186 C169.2 180.2 165.5 175.3 160 170 C154.5 164.7 141.2 157.2 142 154 Z',
       'trap-low': 'M176 190 C177.8 186.3 188.3 203.2 195 208 C201.7 212.8 212.5 200.3 216 219 C219.5 237.7 217.3 305.7 216 320 C214.7 334.3 211.5 313.3 208 305 C204.5 296.7 199 282.5 195 270 C191 257.5 187.2 243.3 184 230 C180.8 216.7 174.2 193.7 176 190 Z',
       'delt-lat': 'M115 160 C111.7 160.3 103.8 166.2 100 172 C96.2 177.8 93 187.8 92 195 C91 202.2 92.3 212.2 94 215 C95.7 217.8 100.2 216.2 102 212 C103.8 207.8 102 197 105 190 C108 183 118.3 175 120 170 C121.7 165 118.3 159.7 115 160 Z',
       'delt-post': 'M121 160 C124.5 157.3 133.8 154.2 140 155 C146.2 155.8 154.3 161.2 158 165 C161.7 168.8 165 173.8 162 178 C159 182.2 147.3 186.3 140 190 C132.7 193.7 124 196.3 118 200 C112 203.7 106 213.7 104 212 C102 210.3 103.5 196.8 106 190 C108.5 183.2 116.5 176 119 171 C121.5 166 117.5 162.7 121 160 Z',
       'rotator-cuff': 'M124 203 C128.7 199 142.3 194.7 150 192 C157.7 189.3 166.3 183.2 170 187 C173.7 190.8 173.7 207.8 172 215 C170.3 222.2 166.2 227.8 160 230 C153.8 232.2 141.3 230.3 135 228 C128.7 225.7 123.8 220.2 122 216 C120.2 211.8 119.3 207 124 203 Z',
       'rhomboids': 'M173 188 C174.5 183.8 181.3 182 185 190 C188.7 198 194.8 227.5 195 236 C195.2 244.5 189.2 244.5 186 241 C182.8 237.5 178.2 223.8 176 215 C173.8 206.2 171.5 192.2 173 188 Z',
-      'lats': 'M135 233 C139.5 228.3 153.8 230.5 162 232 C170.2 233.5 177.7 234.8 184 242 C190.3 249.2 195.7 262 200 275 C204.3 288 209.2 308.3 210 320 C210.8 331.7 209.2 339.2 205 345 C200.8 350.8 192.5 354.2 185 355 C177.5 355.8 166.2 354.2 160 350 C153.8 345.8 151.3 339.2 148 330 C144.7 320.8 142.2 306.7 140 295 C137.8 283.3 135.8 270.3 135 260 C134.2 249.7 130.5 237.7 135 233 Z',
+      'lats': 'M133 231 C136.5 225.8 147.8 229 155 229 C162.2 229 170.5 227.5 176 231 C181.5 234.5 184 243.2 188 250 C192 256.8 197.2 265.7 200 272 C202.8 278.3 206.3 282.5 205 288 C203.7 293.5 196.2 299.3 192 305 C187.8 310.7 183.5 315.3 180 322 C176.5 328.7 174.3 340.3 171 345 C167.7 349.7 163.2 351.7 160 350 C156.8 348.3 154.5 341.7 152 335 C149.5 328.3 147.3 318.3 145 310 C142.7 301.7 139.8 293.3 138 285 C136.2 276.7 134.8 269 134 260 C133.2 251 129.5 236.2 133 231 Z',
       'erectors': 'M200 322 C203 316.3 213.3 313.8 216 326 C218.7 338.2 218 383.5 216 395 C214 406.5 207 400.8 204 395 C201 389.2 198.7 372.2 198 360 C197.3 347.8 197 327.7 200 322 Z',
       'glute-med': 'M147 361 C154.2 354 185.3 356 190 358 C194.7 360 180.3 367.7 175 373 C169.7 378.3 162.7 385.5 158 390 C153.3 394.5 148.8 404.8 147 400 C145.2 395.2 139.8 368 147 361 Z',
       'glute-max': 'M150 402 C152 394 155 392 160 387 C165 382 173.7 376 180 372 C186.3 368 193.3 361.7 198 363 C202.7 364.3 205.3 370.5 208 380 C210.7 389.5 213 406.7 214 420 C215 433.3 216.3 452 214 460 C211.7 468 207.3 466.3 200 468 C192.7 469.7 177.5 471.3 170 470 C162.5 468.7 158.7 465.8 155 460 C151.3 454.2 148.8 444.7 148 435 C147.2 425.3 148 410 150 402 Z',
@@ -698,6 +700,7 @@
       'tri-lat': 'M92 216 C96.7 210.2 107.8 209.3 110 215 C112.2 220.7 105.8 238.3 105 250 C104.2 261.7 106.7 276.7 105 285 C103.3 293.3 98.8 299.2 95 300 C91.2 300.8 84.2 298.3 82 290 C79.8 281.7 80.3 262.3 82 250 C83.7 237.7 87.3 221.8 92 216 Z',
       'tri-med': 'M95 301 C98.2 298.5 112.8 298.7 115 301 C117.2 303.3 111.2 312.5 108 315 C104.8 317.5 98.2 318.3 96 316 C93.8 313.7 91.8 303.5 95 301 Z',
       'fa-ext': 'M65 312 C72.5 308.2 95 307.3 100 312 C105 316.7 99.2 329.5 95 340 C90.8 350.5 81.7 363.3 75 375 C68.3 386.7 61.2 404.2 55 410 C48.8 415.8 40.2 416.7 38 410 C35.8 403.3 39.2 382.5 42 370 C44.8 357.5 51.2 344.7 55 335 C58.8 325.3 57.5 315.8 65 312 Z',
+      'neck-ext': 'M185 76 C188.7 72 202.8 73.7 206 76 C209.2 78.3 205.2 84.7 204 90 C202.8 95.3 201.3 102.8 199 108 C196.7 113.2 192.5 122.3 190 121 C187.5 119.7 184.8 107.5 184 100 C183.2 92.5 181.3 80 185 76 Z',
     },
   };
   // Haftalık set eşikleri (araştırmalar: kas başına haftada ~10 set ve üstü bol). Tek antrenmanda daha düşük.
@@ -710,15 +713,17 @@
 
   function regionOf(id) { return Muscles.REGIONS.find((r) => r.id === id); }
 
-  function figureSvg(view, byRegion, scale, sel) {
+  function figureSvg(view, byRegion, scale, sel, big) {
     const paths = BODY[view];
     const lvl = (id) => L.muscleLevel(byRegion[id] || 0, MM_THRESHOLDS[scale]);
     const regs = Object.entries(paths).map(([id, d]) => {
       const cls = 'mm-r mm-l' + lvl(id) + (sel === id ? ' sel' : '');
       return '<path class="' + cls + '" data-action="mm-sel" data-r="' + id + '" d="' + d + '"/>' +
         '<path class="' + cls + '" data-action="mm-sel" data-r="' + id + '" d="' + mirrorPath(d) + '"/>';
-    }).join('');
-    return '<svg class="mm-fig" viewBox="0 0 434 896" role="img" aria-label="' + (view === 'front' ? 'Önden' : 'Arkadan') + ' kas haritası">' +
+    }).join('') +
+      // v46: seçili kasın çerçevesi ayrı çizilir; dolgu diğerleriyle aynı kalır (karışım modunda beyaz çizgi görünmüyordu)
+      (sel && paths[sel] ? '<path class="mm-sel-line" d="' + paths[sel] + '"/><path class="mm-sel-line" d="' + mirrorPath(paths[sel]) + '"/>' : '');
+    return '<svg class="mm-fig" viewBox="' + (big ? '14 4 406 888' : '0 0 434 896') + '" role="img" aria-label="' + (view === 'front' ? 'Önden' : 'Arkadan') + ' kas haritası">' +
       '<image href="img/body-' + view + '.webp?v=' + APP_VERSION + '" x="0" y="0" width="434" height="896"/>' + regs + '</svg>';
   }
 
@@ -728,7 +733,7 @@
     return typeof t.perWeek === 'number' ? t.perWeek : L.templateFrequency(state.workouts, t.id, new Date());
   }
 
-  function programMapCard() {
+  function programMapCard(big) {
     const days = state.templates.filter((t) => t.kind === 'strength');
     if (!days.length) return '';
     const total = days.reduce((n, t) => n + perWeekOf(t), 0);
@@ -739,7 +744,7 @@
     const extra = '<p class="muted small">Haftada kaç kez yapıyorsun? Harita bu plana ve günlerdeki set sayılarına göre çizilir.</p>' +
       '<div class="plan-freqs">' + rows + '</div><p class="muted small">Toplam haftada ' + total + ' güç günü' +
       (days.some((t) => typeof t.perWeek !== 'number') ? ' · girilmeyenler son 4 haftandan' : '') + '.</p>';
-    return muscleMapCard(L.planWorkouts(state.templates, perWeekOf), 'week', 1, 'Programın kas haritası', extra, { always: true, plan: true });
+    return muscleMapCard(L.planWorkouts(state.templates, perWeekOf), 'week', 1, big ? 'Programın, haftalık' : 'Programın kas haritası', extra, { always: true, plan: true, big });
   }
 
   // workouts: haritaya giren antrenmanlar; scale: 'week' (haftalık ortalamaya göre) | 'workout'; weeks: dönemdeki hafta sayısı
@@ -768,15 +773,23 @@
       .map((r) => '<button class="mm-chip" data-action="mm-sel" data-r="' + r.id + '">' + esc(r.name) + ' <span class="muted">' + one(per[r.id] || 0) + '</span></button>').join('');
     const legend = '<div class="mm-legend">' + MM_LEVEL_NAMES.map((n, i) => '<span><i class="mm-l' + i + '"></i>' + n + '</span>').join('') + '</div>';
     const th = MM_THRESHOLDS[scale];
-    return '<section class="card mm-card"><p class="section-label">' + esc(title) + '</p>' + tip('muscle-map') + (extra || '') +
-      '<div class="mm-figs">' + figureSvg('front', per, scale, sel) + figureSvg('back', per, scale, sel) + '</div>' +
-      '<div class="mm-caption muted small"><span>Önden</span><span>Arkadan</span></div>' + legend +
-      '<p class="muted small">Renk: ' + (scale === 'week' ? 'haftada' : 'bu antrenmanda') + ' kas başına set (ana kas tam, yardımcı kas payı kadar). ' +
-      (opts && opts.plan ? 'Plana göre, haftada. ' : '') + 'Az &lt;' + L.fmtNum(th[1]) + ', orta ' + L.fmtNum(th[1]) + '–' + L.fmtNum(th[2]) + ', iyi ' + L.fmtNum(th[2]) + '–' + L.fmtNum(th[3]) + ', çok ' + L.fmtNum(th[3]) + '+.</p>' +
-      detail +
-      (low ? '<p class="small mm-low-label">' + (scale === 'week' ? 'Eksik kalanlar' : 'Bu antrenmanda az çalışanlar') + '</p><div class="mm-low">' + low + '</div>' : '') +
+    const big = opts && opts.big;
+    const colorNote = '<p class="muted small">Renk: ' + (scale === 'week' ? 'haftada' : 'bu antrenmanda') + ' kas başına set (ana kas tam, yardımcı kas payı kadar). ' +
+      (opts && opts.plan ? 'Plana göre, haftada. ' : '') + 'Az &lt;' + L.fmtNum(th[1]) + ', orta ' + L.fmtNum(th[1]) + '–' + L.fmtNum(th[2]) + ', iyi ' + L.fmtNum(th[2]) + '–' + L.fmtNum(th[3]) + ', çok ' + L.fmtNum(th[3]) + '+.</p>';
+    const lowHtml = (low ? '<p class="small mm-low-label">' + (scale === 'week' ? 'Eksik kalanlar' : 'Bu antrenmanda az çalışanlar') + '</p><div class="mm-low">' + low + '</div>' : '') +
       (v.unmapped.length ? '<p class="muted small">Haritada yok: ' + v.unmapped.map((id) => esc(exercise(id).name)).join(', ') +
-        '. Hareketin ayarlarından "Kas haritası" seç.</p>' : '') +
+        '. Hareketin ayarlarından "Kas haritası" seç.</p>' : '');
+    if (big) {
+      // v46 (kullanıcı isteği): Görünüm sekmesi; önden üstte, arkadan altta, büyük. Seçili kasın bilgisi ve renkler üstte sabit kalır.
+      return '<section class="card mm-card">' + (title ? '<p class="section-label">' + esc(title) + '</p>' : '') + tip('muscle-map') + (extra || '') + '</section>' +
+        '<div class="mm-sticky">' + detail + legend + '</div>' +
+        '<div class="mm-big"><p class="section-label">Önden</p>' + figureSvg('front', per, scale, sel, true) +
+        '<p class="section-label">Arkadan</p>' + figureSvg('back', per, scale, sel, true) + '</div>' +
+        '<section class="card">' + colorNote + lowHtml + '</section>';
+    }
+    return '<section class="card mm-card"><p class="section-label">' + esc(title) + '</p>' + tip('muscle-map') + (extra || '') + detail +
+      '<div class="mm-figs">' + figureSvg('front', per, scale, sel) + figureSvg('back', per, scale, sel) + '</div>' +
+      '<div class="mm-caption muted small"><span>Önden</span><span>Arkadan</span></div>' + legend + colorNote + lowHtml +
       '</section>';
   }
 
@@ -1295,6 +1308,24 @@
 
   // ---------- Özet ----------
 
+  // ---------- Görünüm sekmesi (v46, kullanıcı isteği): büyük kas haritası ----------
+  function renderMuscles() {
+    const now = new Date();
+    const kind = ui.mmKind === 'month' ? 'month' : 'plan';
+    const seg = (k, n) => '<button class="seg' + (kind === k ? ' on' : '') + '" data-action="mm-kind" data-k="' + k + '">' + n + '</button>';
+    let body;
+    if (kind === 'plan') {
+      body = state.templates.some((t) => t.kind === 'strength') ? programMapCard(true)
+        : '<p class="muted empty">Henüz güç günün yok. Ayarlar\'dan bir gün oluştur.</p>';
+    } else {
+      const range = L.periodRange('month', now, 0);
+      const ws = state.workouts.filter((w) => w.endedAt && new Date(w.startedAt) >= range.start && new Date(w.startedAt) < range.end);
+      const days = Math.max(7, Math.ceil((Math.min(now, range.end) - range.start) / 86400000));
+      body = muscleMapCard(ws, 'week', days / 7, '', '<p class="muted small">Bu ayki antrenmanların, haftalık ortalama.</p>', { always: true, big: true });
+    }
+    return '<header class="top"><div><h1>Görünüm</h1></div><div class="segmented">' + seg('plan', 'Program') + seg('month', 'Bu ay') + '</div></header>' + body;
+  }
+
   function renderOverview() {
     const now = new Date();
     const kind = ui.ovKind;
@@ -1372,14 +1403,8 @@
 
     const empty = sum.workoutCount ? '' : '<p class="muted empty">Bu dönemde kayıt yok.</p>';
 
-    // v43: kas haritası (dönemin antrenmanları; ayda haftalık ortalama, devam eden dönemde geçen günlere göre)
-    const mmWorkouts = state.workouts.filter((w) => w.endedAt && (ui.ovGroup === 'all' || !ui.ovGroup || w.templateId === ui.ovGroup) &&
-      new Date(w.startedAt) >= range.start && new Date(w.startedAt) < range.end);
-    const mmDays = Math.max(7, Math.min(daysInPeriod, Math.ceil((Math.min(now, range.end) - range.start) / 86400000)));
-    // v44 (kullanıcı isteği): haftada tek haftanın haritası yanıltıcı, yalnızca ay görünümünde
-    const muscleMap = (kind === 'month' ? muscleMapCard(mmWorkouts, 'week', mmDays / 7, 'Kas haritası · bu ay')
-      : '<p class="muted small mm-hint">Gerçekleşen kas haritası ay görünümünde: <button class="link-btn" data-action="ov-kind" data-k="month">Aya geç</button></p>') +
-      programMapCard();
+    // v46: kas haritası Görünüm sekmesine taşındı
+    const muscleMap = '<p class="muted small mm-hint">Kas haritası: <button class="link-btn" data-action="tab" data-v="muscles">Görünüm sekmesi →</button></p>';
 
     return '<header class="top"><div><h1>Özet</h1></div><div class="segmented">' + seg('week', 'Hafta') + seg('month', 'Ay') + '</div></header>' +
       groupChips(ui.ovGroup, 'ov-group') +
@@ -2520,6 +2545,10 @@
     'hist-group': (el) => { ui.histGroup = el.dataset.g; render(); },
     'ov-group': (el) => { ui.ovGroup = el.dataset.g; render(); },
     'cal-day': (el) => { ui.calSel = ui.calSel === el.dataset.key ? null : el.dataset.key; render(); },
+    'mm-kind': (el) => {
+      ui.mmKind = el.dataset.k;
+      render();
+    },
     'ov-kind': (el) => {
       ui.ovKind = el.dataset.k;
       ui.ovOffset = 0;
