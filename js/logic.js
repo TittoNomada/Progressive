@@ -882,6 +882,71 @@
     return out;
   }
 
+  // ---------- Kas haritası (v43, kullanıcı isteği) ----------
+  // catalog = Muscles (REGIONS, MOVEMENTS, ALIASES). Hareket bir ana harekete (movement) bağlanır:
+  // ex.movementId (Ayarlar'dan elle; 'none' = haritaya girmez) yoksa addan otomatik eşleme. Makineler ana hareketinkini alır.
+  function normName(s) {
+    return String(s || '').toLowerCase().replace(/[^a-z0-9ğüşıöç]+/g, ' ').trim();
+  }
+
+  // Ekipman kelimeleri eşlemede yok sayılır ("Dumbell Lateral Raise" → lateral raise)
+  const EQUIPMENT_WORDS = /\b(dumbbell|dumbell|db|cable|barbell|bb|machine|makine|smith|ez|bar|one arm|single arm|tek kol)\b/g;
+
+  function guessMovement(name, catalog) {
+    const n = normName(name);
+    if (!n || !catalog) return null;
+    const find = (q) => {
+      const direct = catalog.MOVEMENTS.find((m) => normName(m.name) === q || m.id === q.replace(/ /g, '-'));
+      if (direct) return direct;
+      const a = catalog.ALIASES && catalog.ALIASES[q];
+      return a ? catalog.MOVEMENTS.find((m) => m.id === a) || null : null;
+    };
+    const bare = n.replace(EQUIPMENT_WORDS, ' ').replace(/\s+/g, ' ').trim();
+    return find(n) || (bare && bare !== n ? find(bare) : null);
+  }
+
+  function movementOf(exercises, exerciseId, catalog) {
+    const pid = machinePrimary(exercises || {}, exerciseId);
+    const e = (exercises || {})[pid] || (exercises || {})[exerciseId];
+    if (!e || !catalog) return null;
+    if (e.movementId === 'none') return null;
+    if (e.movementId) return catalog.MOVEMENTS.find((m) => m.id === e.movementId) || null;
+    return guessMovement(e.name, catalog);
+  }
+
+  // Bölge başına çalışma seti × pay. Isınma ve drop sayılmaz. contrib: bölge → { exerciseId (ana hareket): set }
+  function muscleVolume(workouts, exercises, catalog) {
+    const byRegion = {};
+    const contrib = {};
+    const unmapped = [];
+    let sets = 0;
+    for (const w of workouts || []) {
+      for (const x of w.exercises || []) {
+        const work = (x.sets || []).filter(isWorkingSet).length;
+        if (!work) continue;
+        const pid = machinePrimary(exercises || {}, x.exerciseId);
+        const m = movementOf(exercises, x.exerciseId, catalog);
+        if (!m) { if (!unmapped.includes(pid)) unmapped.push(pid); continue; }
+        sets += work;
+        for (const [r, share] of Object.entries(m.shares)) {
+          const v = work * share;
+          byRegion[r] = Math.round(((byRegion[r] || 0) + v) * 100) / 100;
+          contrib[r] = contrib[r] || {};
+          contrib[r][pid] = Math.round(((contrib[r][pid] || 0) + v) * 100) / 100;
+        }
+      }
+    }
+    return { byRegion, contrib, unmapped, sets };
+  }
+
+  // Renk kademesi: 0 = hiç, 1..n = eşiklerden kaçını geçtiği (eşikler artan)
+  function muscleLevel(value, thresholds) {
+    if (!(value > 0)) return 0;
+    let lv = 1;
+    for (let i = 1; i < thresholds.length; i++) if (value >= thresholds[i]) lv = i + 1;
+    return lv;
+  }
+
   // ---------- Dönemler ve genel bakış ----------
 
   // Pazartesi başlayan hafta veya takvim ayı. offset = -1 bir önceki dönem.
@@ -1217,7 +1282,7 @@
 
   return {
     E1RM_MAX_REPS, fmtNum, parseNum, formatSet, formatSetFull, dropDraft, bestEver, stepValue,
-    positionBests, reorderDayItems, stepPlannedSets, heaviestWeight, machineCarry, REP_PRESETS, generalRepRange, followsGeneral, applyGeneralRepRange, ownRepExercises, weightStepCheck, countsAsCardio, PLANNED_SETS_MAX, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
+    positionBests, reorderDayItems, stepPlannedSets, guessMovement, movementOf, muscleVolume, muscleLevel, heaviestWeight, machineCarry, REP_PRESETS, generalRepRange, followsGeneral, applyGeneralRepRange, ownRepExercises, weightStepCheck, countsAsCardio, PLANNED_SETS_MAX, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
     compareScores, totalLoad, compareSets, bestSet, trend, lastPerformance, prefill, periodRange,
     hasStrengthSets, cardioMinutes, summarize, daysSince, bodyWeightStatus, weeklyBodyWeight, MONTHS_TR, dateTr,
     backupFileName, relativeDay, dayKey, workingSetCount, workoutStats, history, periodLabel,

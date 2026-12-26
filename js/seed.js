@@ -152,6 +152,7 @@
   // Sürüm notları (v21): yeni sürüm gelince açılışta bir kez gösterilir (settings.lastSeenVersion).
   // Kullanıcıya dönük, kısa; en yeni üstte. Yeni sürümde buraya bir satır ekle.
   const CHANGELOG = [
+    { v: 43, items: ['Kas haritası: Özet\'te dönemin, Geçmiş\'te her antrenmanın hangi kasları ne kadar çalıştırdığı önden ve arkadan figürde. Gri hiç, mavi az, kırmızı çok.', 'Kasa dokununca kaç set aldığı ve hangi hareketlerden geldiği çıkar; altta eksik kalan kaslar listelenir.', 'Hareketler 64 ana harekete otomatik bağlanır; yanlışsa hareketin ayarlarında "Kas haritası"ndan değiştir.'] },
     { v: 42, items: ['Makineyi bitirdiysen hareketin (ya da makinenin) ayarlarında "Makineyi bitirdim" kutusunu işaretle: ağırlık artışı önerilmez, hedef tekrarla artar.', 'Bitmiş makineler hareket listelerinde, antrenman kartında ve makine seçiminde kırmızı MAX ile görünür.'] },
     { v: 41, items: ['Bir sette geçen seferden az yaptıysan sonraki setin hedefi o setin bir tekrar altında gelir (aynı ya da daha ağır ağırlıkta).', 'Birden çok makinesi olan harekette makine değiştirince diğer makinedeki ilerleme taşınır: orada güç puanın ne kadar arttıysa hedef de o oranla gelir ve kartta yazar.'] },
     { v: 40, items: ['Genel tekrar aralığı: Ayarlar → Tekrar aralığı (genel)\'den 5–9, 6–10, 8–12, 10–15 ya da en az / en çok ile kendin seç. Ağırlık hareketlerinin hepsi buna göre değişir.', 'Bir hareketin aralığını kendi ayarlarından farklı girersen o harekete özel olur ve genel değişince değişmez; "Genele bağla" ile geri bağlarsın.'] },

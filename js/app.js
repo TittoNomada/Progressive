@@ -7,7 +7,7 @@
   'use strict';
 
   // Her güncellemede artır (index.html'deki ?v= ve sw.js'deki VERSION ile aynı tut).
-  const APP_VERSION = 42;
+  const APP_VERSION = 43;
 
   const L = window.Logic;
   const Store = window.Store;
@@ -228,6 +228,28 @@
     if (!withMachines) return '';
     const m = L.machineIds(state.exercises, id).find((x) => x !== id && state.exercises[x].maxed);
     return m ? ' <span class="max-badge" title="Makine bitti">' + esc(L.machineName(state.exercises, m)) + ' MAX</span>' : '';
+  }
+
+  // v43: kas haritası için ana hareket (boş = addan otomatik, 'none' = haritaya girmesin)
+  function movementField(e) {
+    const guess = L.guessMovement(e.name, Muscles);
+    const cur = e.movementId || '';
+    const groups = [];
+    for (const m of Muscles.MOVEMENTS) {
+      let g = groups.find((x) => x.name === m.group);
+      if (!g) groups.push(g = { name: m.group, items: [] });
+      g.items.push(m);
+    }
+    const opt = (v, label) => '<option value="' + esc(v) + '"' + (cur === v ? ' selected' : '') + '>' + esc(label) + '</option>';
+    const m = L.movementOf(state.exercises, e.id, Muscles);
+    return '<label class="field">Kas haritası' +
+      '<select name="movementId">' + opt('', 'Otomatik: ' + (guess ? guess.name : 'eşleşmedi')) +
+      groups.map((g) => '<optgroup label="' + esc(g.name) + '">' + g.items.map((x) => opt(x.id, x.name)).join('') + '</optgroup>').join('') +
+      opt('none', 'Haritaya katma') + '</select>' +
+      '<span class="muted small">' + (m
+        ? 'Çalıştırdığı: ' + Object.entries(m.shares).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([r, v]) => esc(regionOf(r).name) + ' ' + L.fmtNum(v)).join(', ') +
+          ' · dayanak: ' + esc(Muscles.BASIS_TR[m.basis])
+        : 'Kas haritasında sayılmıyor.') + '</span></label>';
   }
 
   function maxField(e) {
@@ -620,6 +642,7 @@
       '<button class="mini-btn" data-action="reopen-workout" data-id="' + esc(w.id) + '">✎ Antrenmanı düzenle</button></div>' + kcalLine(w) +
       cards +
       (w.cardio.length ? '<section class="cardio-section"><p class="section-label">Kardiyo</p>' + cardio + cardioTotalLine(w.cardio) + '</section>' : '') +
+      muscleMapCard([w], 'workout', 1, 'Bu antrenmanın kas haritası') +
       '<button class="text-btn danger" data-action="delete-workout" data-id="' + esc(w.id) + '">Bu antrenmanı sil</button>';
   }
 
@@ -627,6 +650,120 @@
   function exerciseTitle(e) {
     return '<h3><button class="link-name" data-action="open-exercise" data-id="' + esc(e.id) + '">' + esc(exName(e.id)) +
       ' <span class="chev">›</span></button></h3>';
+  }
+
+  // ---------- Kas haritası (v43, kullanıcı isteği) ----------
+  // Önden ve arkadan sade figür; her bölge çalışma seti × paya göre renklenir (gri hiç, mavi az → kırmızı çok).
+  // Yollar figürün sol yarısı için (viewBox 120×260); sağ yarı aynalanır (x → 120 − x).
+  const BODY = {
+    silhouette: [
+      'M60 29 L53 31 Q42 37 33 39 Q24 41 22 50 L22 62 Q30 66 36 66 Q35 80 38 96 Q40 112 38 124 Q36 132 36 138 L60 142 Z',
+      'M22 44 Q16 50 18 64 Q19 80 21 92 Q17 99 17 110 Q17 124 18 136 L17 146 Q19 153 24 151 L25 139 Q30 120 32 101 Q33 93 33 88 Q36 74 36 62 Z',
+      'M36 134 Q33 160 35 190 Q36 199 37 206 Q35 224 38 242 L38 250 Q42 255 48 252 L48 244 Q51 224 51 206 Q52 200 52 196 Q56 170 59 142 Z',
+    ],
+    front: {
+      'neck-flex': 'M54 27 Q56 33 52 39 L60 41 L60 29 Z',
+      'trap-up': 'M52 34 Q44 38 36 40 L46 42 Q50 40 53 38 Z',
+      'delt-ant': 'M36 42 Q28 42 26 50 Q27 58 31 62 Q35 54 40 47 Z',
+      'delt-lat': 'M26 46 Q21 50 22 60 Q25 62 27 62 Q25 54 28 47 Z',
+      'chest-clav': 'M41 45 Q50 42 59 44 L59 54 Q50 52 40 52 Z',
+      'chest-stern': 'M40 53 Q50 53 59 55 L59 72 Q50 76 42 72 Q36 66 37 58 Z',
+      'lats': 'M37 70 Q34 77 36 88 L40 86 Q39 78 41 73 Z',
+      'obliques': 'M40 80 Q37 94 39 108 Q42 116 47 118 L47 82 Q44 80 40 80 Z',
+      'abs': 'M48 76 L59 77 L59 121 Q53 121 49 117 Q48 100 48 76 Z',
+      'bi-short': 'M30 62 Q34 64 35 72 Q34 84 31 90 Q29 82 29 72 Z',
+      'bi-long': 'M26 62 Q29 63 29 72 Q29 82 30 90 Q25 86 24 76 Q24 66 26 62 Z',
+      'brachialis': 'M23 84 Q27 90 31 92 L28 96 Q23 93 22 87 Z',
+      'brachiorad': 'M22 97 Q26 96 28 99 Q25 112 21 124 Q18 112 19 102 Z',
+      'fa-flex': 'M29 99 Q32 101 31 108 Q28 124 24 137 L21 134 Q25 116 29 99 Z',
+      'adductors': 'M48 140 Q55 141 58 143 Q56 161 52 177 Q48 160 47 146 Z',
+      'rec-fem': 'M42 140 Q47 142 48 151 Q49 171 46 192 Q42 172 41 150 Z',
+      'vas-lat': 'M36 138 Q41 140 41 150 Q42 172 45 194 Q38 192 36 177 Q33 157 36 138 Z',
+      'vas-med': 'M48 177 Q51 185 50 196 Q47 199 45 196 Q46 186 48 177 Z',
+      'gastroc': 'M46 206 Q50 210 50 222 Q48 230 46 232 Q44 220 46 206 Z',
+      'soleus': 'M38 207 Q42 211 44 230 Q42 240 40 242 Q36 228 38 207 Z',
+    },
+    back: {
+      'neck-ext': 'M54 26 L60 26 L60 38 L52 38 Z',
+      'trap-up': 'M52 34 Q44 38 34 42 Q46 44 56 46 L60 46 L60 37 Z',
+      'trap-mid': 'M42 45 L60 47 L60 63 Q52 60 45 53 Z',
+      'trap-low': 'M47 56 Q54 62 60 64 L60 86 Q54 74 47 59 Z',
+      'rhomboids': 'M52 49 L58 50 L58 61 L53 58 Z',
+      'rotator-cuff': 'M37 48 Q45 48 48 54 Q46 62 40 62 Q35 56 37 48 Z',
+      'delt-post': 'M34 42 Q26 44 25 52 Q27 58 30 60 Q34 52 38 46 Z',
+      'delt-lat': 'M25 46 Q20 50 21 60 Q24 62 26 61 Q25 54 27 47 Z',
+      'lats': 'M38 63 Q46 64 57 84 L57 100 Q50 102 44 98 Q38 86 36 72 Z',
+      'erectors': 'M54 86 L60 87 L60 121 L54 121 Q53 104 54 86 Z',
+      'tri-long': 'M29 60 Q33 64 33 74 Q32 84 30 90 Q28 80 28 70 Z',
+      'tri-lat': 'M25 60 Q28 62 28 72 Q28 82 29 90 Q24 86 23 76 Q23 66 25 60 Z',
+      'tri-med': 'M24 88 Q29 90 31 94 L27 97 Q24 94 23 90 Z',
+      'fa-ext': 'M21 98 Q27 98 30 102 Q27 120 23 136 L19 134 Q17 114 21 98 Z',
+      'glute-med': 'M39 121 Q48 119 55 123 Q48 128 40 132 Z',
+      'glute-max': 'M40 128 Q50 124 59 128 L59 150 Q50 156 41 150 Q37 140 40 128 Z',
+      'hams': 'M40 154 Q50 158 58 156 Q57 176 54 198 Q46 200 40 196 Q38 176 40 154 Z',
+      'gastroc': 'M40 204 Q49 202 54 206 Q54 222 49 230 Q43 230 40 222 Q38 212 40 204 Z',
+      'soleus': 'M41 228 Q47 232 53 228 Q52 240 50 246 Q44 246 42 240 Z',
+    },
+  };
+  // Haftalık set eşikleri (araştırmalar: kas başına haftada ~10 set ve üstü bol). Tek antrenmanda daha düşük.
+  const MM_THRESHOLDS = { week: [0, 2, 5, 9], workout: [0, 1, 2.5, 4] };
+  const MM_LEVEL_NAMES = ['hiç', 'az', 'orta', 'iyi', 'çok'];
+
+  function mirrorPath(d) {
+    return d.replace(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g, (m, x, y) => (120 - Number(x)) + ' ' + y);
+  }
+
+  function regionOf(id) { return Muscles.REGIONS.find((r) => r.id === id); }
+
+  function figureSvg(view, byRegion, scale, sel) {
+    const paths = BODY[view];
+    const lvl = (id) => L.muscleLevel(byRegion[id] || 0, MM_THRESHOLDS[scale]);
+    const sil = BODY.silhouette.map((d) => '<path class="mm-sil" d="' + d + '"/><path class="mm-sil" d="' + mirrorPath(d) + '"/>').join('') +
+      '<circle class="mm-sil" cx="60" cy="15" r="11"/>';
+    const regs = Object.entries(paths).map(([id, d]) => {
+      const cls = 'mm-r mm-l' + lvl(id) + (sel === id ? ' sel' : '');
+      return '<path class="' + cls + '" data-action="mm-sel" data-r="' + id + '" d="' + d + '"/>' +
+        '<path class="' + cls + '" data-action="mm-sel" data-r="' + id + '" d="' + mirrorPath(d) + '"/>';
+    }).join('');
+    return '<svg class="mm-fig" viewBox="0 0 120 260" role="img" aria-label="' + (view === 'front' ? 'Önden' : 'Arkadan') + ' kas haritası">' + sil + regs + '</svg>';
+  }
+
+  // workouts: haritaya giren antrenmanlar; scale: 'week' (haftalık ortalamaya göre) | 'workout'; weeks: dönemdeki hafta sayısı
+  function muscleMapCard(workouts, scale, weeks, title) {
+    const v = L.muscleVolume(workouts, state.exercises, Muscles);
+    if (!v.sets && !v.unmapped.length) return '';
+    const per = {};
+    for (const [k, val] of Object.entries(v.byRegion)) per[k] = scale === 'week' ? val / (weeks || 1) : val;
+    const sel = ui.mmSel && regionOf(ui.mmSel) ? ui.mmSel : null;
+    const one = (x) => L.fmtNum(Math.round(x * 10) / 10);
+    const unitNote = scale === 'week' && weeks > 1 ? ' (haftalık ortalama)' : '';
+    let detail;
+    if (sel) {
+      const r = regionOf(sel);
+      const c = Object.entries(v.contrib[sel] || {}).sort((a, b) => b[1] - a[1])
+        .map(([id, x]) => esc(exercise(id).name) + ' ' + one(scale === 'week' ? x / (weeks || 1) : x)).join(', ');
+      detail = '<p class="mm-detail"><b>' + esc(r.name) + '</b> <span class="muted">' + esc(r.tr) + '</span><br>' +
+        one(per[sel] || 0) + ' set' + unitNote + ' · ' + MM_LEVEL_NAMES[L.muscleLevel(per[sel] || 0, MM_THRESHOLDS[scale])] +
+        (c ? '<br><span class="muted small">' + c + '</span>' : '<br><span class="muted small">Bu bölgeyi çalıştıran hareket yok.</span>') + '</p>';
+    } else {
+      detail = '<p class="muted small mm-detail">Bir kasa dokun: kaç set aldığını ve hangi hareketlerden geldiğini gösterir.</p>';
+    }
+    // Eksik kalanlar: hiç ya da az (görünmeyen derin kaslar dahil)
+    // Dönemde hiç çalışmayanlar da sayılır; tek antrenmanda yalnızca çalışıp az kalanlar (çekiş gününde göğüs eksik sayılmaz)
+    const low = Muscles.REGIONS.filter((r) => L.muscleLevel(per[r.id] || 0, MM_THRESHOLDS[scale]) <= 1 && (scale === 'week' || (per[r.id] || 0) > 0))
+      .map((r) => '<button class="mm-chip" data-action="mm-sel" data-r="' + r.id + '">' + esc(r.name) + ' <span class="muted">' + one(per[r.id] || 0) + '</span></button>').join('');
+    const legend = '<div class="mm-legend">' + MM_LEVEL_NAMES.map((n, i) => '<span><i class="mm-l' + i + '"></i>' + n + '</span>').join('') + '</div>';
+    const th = MM_THRESHOLDS[scale];
+    return '<section class="card mm-card"><p class="section-label">' + esc(title) + '</p>' + tip('muscle-map') +
+      '<div class="mm-figs">' + figureSvg('front', per, scale, sel) + figureSvg('back', per, scale, sel) + '</div>' +
+      '<div class="mm-caption muted small"><span>Önden</span><span>Arkadan</span></div>' + legend +
+      '<p class="muted small">Renk: ' + (scale === 'week' ? 'haftada' : 'bu antrenmanda') + ' kas başına set (ana kas tam, yardımcı kas payı kadar). ' +
+      'Az &lt;' + L.fmtNum(th[1]) + ', orta ' + L.fmtNum(th[1]) + '–' + L.fmtNum(th[2]) + ', iyi ' + L.fmtNum(th[2]) + '–' + L.fmtNum(th[3]) + ', çok ' + L.fmtNum(th[3]) + '+.</p>' +
+      detail +
+      (low ? '<p class="small mm-low-label">' + (scale === 'week' ? 'Eksik kalanlar' : 'Bu antrenmanda az çalışanlar') + '</p><div class="mm-low">' + low + '</div>' : '') +
+      (v.unmapped.length ? '<p class="muted small">Haritada yok: ' + v.unmapped.map((id) => esc(exercise(id).name)).join(', ') +
+        '. Hareketin ayarlarından "Kas haritası" seç.</p>' : '') +
+      '</section>';
   }
 
   // ---------- Hareket sayfası: gelişim grafiği, rekorlar, son antrenmanlar ----------
@@ -872,6 +1009,7 @@
     record: '🏆 işareti kişisel rekor: o set bu hareketteki tüm zamanların en iyisi.',
     drop: 'Setin hemen ardından ağırlığı düşürüp devam ettiysen kaydetmeden önce "+ Drop set", zorlanarak yaptığın yarım tekrarlar için "+ Yarım tekrar" (her dokunuş +1). Seti kaydedince onunla kaydedilir; set sayısına ve rekora girmez.',
     'rep-range': 'Hareketlerin çoğu için genel tekrar aralığını buradan seç. Bir hareket farklı olsun istersen o hareketin ayarlarından aralığını değiştir; o hareket genel değişince etkilenmez.',
+    'muscle-map': 'Kas haritası: hangi kasın kaç set aldığını gösterir. Gri hiç, mavi az, kırmızı çok. Kasa dokununca hangi hareketlerden geldiği çıkar.',
     'step-check': 'Ağırlık adımı doğru olsun: ısınma, hafif ağırlık ve −/+ önerileri buna göre hesaplanır. Altındaki örnek son setine göre ne önerileceğini gösterir.',
     backoff: 'Üst setten sonraki setler düşüş seti: hedef yok, amaç hacim. Set düzenini ⚙︎ Ayarlar → Set düzeni ve hedef\'ten değiştirebilirsin.',
     stopwatch: 'Başlat\'a bas, bitince "Seti kaydet": ölçülen süre otomatik yazılır. Hedef her sette geçen seferden biraz fazlası.',
@@ -1220,9 +1358,15 @@
 
     const empty = sum.workoutCount ? '' : '<p class="muted empty">Bu dönemde kayıt yok.</p>';
 
+    // v43: kas haritası (dönemin antrenmanları; ayda haftalık ortalama, devam eden dönemde geçen günlere göre)
+    const mmWorkouts = state.workouts.filter((w) => w.endedAt && (ui.ovGroup === 'all' || !ui.ovGroup || w.templateId === ui.ovGroup) &&
+      new Date(w.startedAt) >= range.start && new Date(w.startedAt) < range.end);
+    const mmDays = Math.max(7, Math.min(daysInPeriod, Math.ceil((Math.min(now, range.end) - range.start) / 86400000)));
+    const muscleMap = muscleMapCard(mmWorkouts, 'week', kind === 'week' ? 1 : mmDays / 7, 'Kas haritası');
+
     return '<header class="top"><div><h1>Özet</h1></div><div class="segmented">' + seg('week', 'Hafta') + seg('month', 'Ay') + '</div></header>' +
       groupChips(ui.ovGroup, 'ov-group') +
-      nav + '<section class="card">' + tiles + strip + '</section>' + empty + progress;
+      nav + '<section class="card">' + tiles + strip + '</section>' + empty + muscleMap + progress;
   }
 
   function calLabel(x) {
@@ -1860,6 +2004,7 @@
       '<input name="weightStep" inputmode="decimal" value="' + esc(L.fmtNum(e.weightStep)) + '"></label>' +
       (s.id && e.type === 'weighted' ? stepCheckBox(e.id, e.weightStep) : '') +
       (s.id && (e.type === 'weighted' || e.type === 'bodyweight') ? maxField(e) : '') +
+      (s.id ? movementField(e) : '') +
       (s.id ? machinesField(e) : '') +
       '<div class="field only-reps">Tekrar aralığı<div class="range-row">' +
       '<input name="repMin" inputmode="numeric" value="' + rr.min + '" aria-label="En az tekrar"><span>–</span>' +
@@ -2374,6 +2519,10 @@
       openSheet({ type: 'exercise-menu', ex: i, origSets: w.exercises[i].targetSets });
     },
     'edit-exercise': (el) => openSheet({ type: 'exercise', id: el.dataset.id }),
+    'mm-sel': (el) => {
+      ui.mmSel = ui.mmSel === el.dataset.r ? null : el.dataset.r;
+      render();
+    },
     'new-exercise': () => {
       const from = ui.sheet;
       if (ui.view === 'workout' && activeWorkout()) {
@@ -2878,6 +3027,7 @@
         e.repMin = rMin; e.repMax = rMax;
       }
       if (e.type === 'weighted') readMaxField(f, e); else { delete e.maxed; delete e.maxWeight; }
+      if (f.has('movementId')) { const mv = String(f.get('movementId') || ''); if (mv) e.movementId = mv; else delete e.movementId; }
       // Makineler (v30): birim ve Makine 1'in adı; ad, tip ve aralıklar diğer makinelere de geçer
       if (f.get('unit')) { if (f.get('unit') === 'lb') e.unit = 'lb'; else delete e.unit; }
       if (f.has('machineName')) { const mn = String(f.get('machineName') || '').trim(); if (mn) e.machineName = mn; else delete e.machineName; }

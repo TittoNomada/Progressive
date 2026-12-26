@@ -1,6 +1,6 @@
 // Çevrimdışı çalışma için uygulama dosyalarını önbelleğe alır.
 // Dosyalarda değişiklik yaptığında VERSION'ı artır (app.js APP_VERSION ve index.html ?v= ile aynı).
-const VERSION = 'progressive-v42';
+const VERSION = 'progressive-v43';
 const FILES = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const FILES = [
   './css/styles.css',
   './js/seed.js',
   './js/storage.js',
+  './js/muscles.js',
   './js/logic.js',
   './js/app.js',
   './icons/apple-touch-icon.png',
