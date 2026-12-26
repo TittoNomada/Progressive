@@ -152,6 +152,7 @@
   // Sürüm notları (v21): yeni sürüm gelince açılışta bir kez gösterilir (settings.lastSeenVersion).
   // Kullanıcıya dönük, kısa; en yeni üstte. Yeni sürümde buraya bir satır ekle.
   const CHANGELOG = [
+    { v: 45, items: ['Kas haritası artık gerçekçi bir anatomi figürü üzerinde: çalıştığın kaslar figürün üstünde renkleniyor.'] },
     { v: 44, items: ['Kas haritasının çizimi yenilendi: daha gerçekçi kas biçimleri.', 'Gerçekleşen kas haritası artık Özet\'te ay görünümünde; tek haftanın haritası yanıltıcı olduğu için haftada gösterilmiyor.', 'Yeni: Programın kas haritası. Her günü haftada kaç kez yaptığını gir (ör. Push 2, Pull 2), program kağıt üstünde hangi kası ne kadar çalıştırıyor görürsün.'] },
     { v: 43, items: ['Kas haritası: Özet\'te dönemin, Geçmiş\'te her antrenmanın hangi kasları ne kadar çalıştırdığı önden ve arkadan figürde. Gri hiç, mavi az, kırmızı çok.', 'Kasa dokununca kaç set aldığı ve hangi hareketlerden geldiği çıkar; altta eksik kalan kaslar listelenir.', 'Hareketler 64 ana harekete otomatik bağlanır; yanlışsa hareketin ayarlarında "Kas haritası"ndan değiştir.'] },
     { v: 42, items: ['Makineyi bitirdiysen hareketin (ya da makinenin) ayarlarında "Makineyi bitirdim" kutusunu işaretle: ağırlık artışı önerilmez, hedef tekrarla artar.', 'Bitmiş makineler hareket listelerinde, antrenman kartında ve makine seçiminde kırmızı MAX ile görünür.'] },
