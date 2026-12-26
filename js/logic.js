@@ -905,6 +905,30 @@
     return find(n) || (bare && bare !== n ? find(bare) : null);
   }
 
+  // v50 (kullanıcı isteği): yeni hareket adı yazılırken katalogdan öneri. Ad ve otomatik eşleme adlarında (ALIASES)
+  // arar (kelime başından); ekipman kelimeleri yok sayılır. Puan: adın başı 3, adda kelime 2,5, eşleme adında 1,5, tüm kelimeler 1.
+  function searchMovements(query, catalog, limit) {
+    const n = normName(query).replace(EQUIPMENT_WORDS, ' ').replace(/\s+/g, ' ').trim();
+    if (!n || !catalog) return [];
+    const words = n.split(' ');
+    const aliases = {};
+    for (const [a, id] of Object.entries(catalog.ALIASES || {})) (aliases[id] = aliases[id] || []).push(normName(a));
+    const out = [];
+    for (const m of catalog.MOVEMENTS) {
+      const nm = normName(m.name);
+      const al = aliases[m.id] || [];
+      const ws = (t, q) => (' ' + t).includes(' ' + q); // kelime başında
+      let score = 0;
+      if (nm.startsWith(n)) score = 3;
+      else if (ws(nm, n)) score = 2.5;
+      else if (al.some((a) => ws(a, n))) score = 1.5;
+      else if (words.every((w) => ws(nm, w) || al.some((a) => ws(a, w)))) score = 1;
+      if (score) out.push({ m, score });
+    }
+    out.sort((a, b) => b.score - a.score || a.m.name.length - b.m.name.length);
+    return out.slice(0, limit || 6).map((x) => x.m);
+  }
+
   function movementOf(exercises, exerciseId, catalog) {
     const pid = machinePrimary(exercises || {}, exerciseId);
     const e = (exercises || {})[pid] || (exercises || {})[exerciseId];
@@ -1307,7 +1331,7 @@
 
   return {
     E1RM_MAX_REPS, fmtNum, parseNum, formatSet, formatSetFull, dropDraft, bestEver, stepValue,
-    positionBests, reorderDayItems, stepPlannedSets, guessMovement, movementOf, muscleVolume, muscleLevel, planWorkouts, templateFrequency, heaviestWeight, machineCarry, REP_PRESETS, generalRepRange, followsGeneral, applyGeneralRepRange, ownRepExercises, weightStepCheck, countsAsCardio, PLANNED_SETS_MAX, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
+    positionBests, reorderDayItems, stepPlannedSets, guessMovement, searchMovements, movementOf, muscleVolume, muscleLevel, planWorkouts, templateFrequency, heaviestWeight, machineCarry, REP_PRESETS, generalRepRange, followsGeneral, applyGeneralRepRange, ownRepExercises, weightStepCheck, countsAsCardio, PLANNED_SETS_MAX, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
     compareScores, totalLoad, compareSets, bestSet, trend, lastPerformance, prefill, periodRange,
     hasStrengthSets, cardioMinutes, summarize, daysSince, bodyWeightStatus, weeklyBodyWeight, MONTHS_TR, dateTr,
     backupFileName, relativeDay, dayKey, workingSetCount, workoutStats, history, periodLabel,

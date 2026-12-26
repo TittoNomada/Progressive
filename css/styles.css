@@ -734,3 +734,8 @@ details.ins-why[open] summary { margin-bottom: 4px; }
 .mm-sticky { position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 6px 0 2px; }
 .mm-sticky .mm-detail { margin: 0 0 6px; }
 .mm-sticky .mm-legend { margin-bottom: 4px; }
+
+/* v50: yeni harekette katalog önerileri */
+.mv-suggest .chips { margin: 4px 0 12px; }
+.mv-suggest .mv-pick { font-size: 14px; }
+.mv-field.need select { outline: 2px solid #ff453a; }

@@ -152,6 +152,7 @@
   // Sürüm notları (v21): yeni sürüm gelince açılışta bir kez gösterilir (settings.lastSeenVersion).
   // Kullanıcıya dönük, kısa; en yeni üstte. Yeni sürümde buraya bir satır ekle.
   const CHANGELOG = [
+    { v: 50, items: ['Yeni hareket eklerken adı yazmaya başlayınca katalogdan öneriler çıkıyor; seçince kas haritası doğru eşleşiyor.', 'Katalogda olmayan bir ad yazarsan hangi harekete benzediği soruluyor, böylece hiçbir hareket haritadan sessizce düşmüyor.'] },
     { v: 49, items: ['Programın kas haritası: henüz yapmadığın günler haftada 1 kez sayılıyor, ayda bir yaptığın gün de artık 0 görünmüyor.'] },
     { v: 48, items: ['Kas haritasında fareyle gezerken altındaki kasın çerçevesi beyaz görünüyor; seçtiğin kas kırmızı çerçeveyle işaretli.', 'Göğsün üst kısmı köprücük kemiğine ve göğüs ortasına taşmıyor; önden üst trapez düzeltildi.', 'Baldırlar yalnızca arkadan görünüşte, önden basılmıyor.', 'Büyük figürler ekrana tam sığıyor, eller artık kesilmiyor.'] },
     { v: 47, items: ['Kas haritasında bölgeler kasların gerçek şekline daha iyi oturdu: boyun, omuz, göğüs, kol, ön kol, ön bacak, kalça ve arka bacak.'] },

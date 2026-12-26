@@ -7,7 +7,7 @@
   'use strict';
 
   // Her güncellemede artır (index.html'deki ?v= ve sw.js'deki VERSION ile aynı tut).
-  const APP_VERSION = 49;
+  const APP_VERSION = 50;
 
   const L = window.Logic;
   const Store = window.Store;
@@ -241,16 +241,38 @@
       if (!g) groups.push(g = { name: m.group, items: [] });
       g.items.push(m);
     }
-    const opt = (v, label) => '<option value="' + esc(v) + '"' + (cur === v ? ' selected' : '') + '>' + esc(label) + '</option>';
-    const m = L.movementOf(state.exercises, e.id, Muscles);
-    return '<label class="field">Kas haritası' +
-      '<select name="movementId">' + opt('', 'Otomatik: ' + (guess ? guess.name : 'eşleşmedi')) +
+    const opt = (v, label) => '<option value="' + esc(v) + '"' + (cur === v ? ' selected' : '') + (v === '' ? ' id="mv-auto"' : '') + '>' + esc(label) + '</option>';
+    const m = e.id ? L.movementOf(state.exercises, e.id, Muscles) : guess;
+    return '<label class="field mv-field">' + (e.id ? 'Kas haritası' : 'Bu hangi harekete benziyor? <span class="muted small">(kas haritası için)</span>') +
+      '<select name="movementId" id="mv-select">' + opt('', autoLabel(guess)) +
       groups.map((g) => '<optgroup label="' + esc(g.name) + '">' + g.items.map((x) => opt(x.id, x.name)).join('') + '</optgroup>').join('') +
       opt('none', 'Haritaya katma') + '</select>' +
-      '<span class="muted small">' + (m
-        ? 'Çalıştırdığı: ' + Object.entries(m.shares).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([r, v]) => esc(regionOf(r).name) + ' ' + L.fmtNum(v)).join(', ') +
-          ' · dayanak: ' + esc(Muscles.BASIS_TR[m.basis])
-        : 'Kas haritasında sayılmıyor.') + '</span></label>';
+      '<span class="muted small" id="mv-info">' + movementInfo(m) + '</span></label>';
+  }
+
+  // v50: kas haritası satırı yazarken güncellenir (render yok)
+  function autoLabel(guess) { return guess ? 'Otomatik: ' + guess.name : 'Otomatik: eşleşmedi, listeden seç'; }
+  function movementInfo(m) {
+    return m ? 'Çalıştırdığı: ' + Object.entries(m.shares).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([r, v]) => esc(regionOf(r).name) + ' ' + L.fmtNum(v)).join(', ') +
+      ' · dayanak: ' + esc(Muscles.BASIS_TR[m.basis]) : 'Kas haritasında sayılmıyor.';
+  }
+  function mvSuggestHtml(q) {
+    const list = L.searchMovements(q, Muscles, 6);
+    if (!list.length) return '';
+    return '<p class="muted small">Katalogdan seç:</p><div class="chips">' +
+      list.map((m) => '<button type="button" class="chip mv-pick" data-action="mv-pick" data-id="' + esc(m.id) + '">' + esc(m.name) + '</button>').join('') + '</div>';
+  }
+  function updateMovementField(form) {
+    const sel = form.querySelector('#mv-select');
+    if (!sel) return;
+    const name = form.querySelector('input[name="name"]').value;
+    const guess = L.guessMovement(name, Muscles);
+    const auto = form.querySelector('#mv-auto');
+    if (auto) auto.textContent = autoLabel(guess);
+    const v = sel.value;
+    const m = v === 'none' ? null : v ? Muscles.MOVEMENTS.find((x) => x.id === v) : guess;
+    form.querySelector('#mv-info').innerHTML = movementInfo(m);
+    form.querySelector('.mv-field').classList.remove('need');
   }
 
   function maxField(e) {
@@ -1039,7 +1061,8 @@
     record: '🏆 işareti kişisel rekor: o set bu hareketteki tüm zamanların en iyisi.',
     drop: 'Setin hemen ardından ağırlığı düşürüp devam ettiysen kaydetmeden önce "+ Drop set", zorlanarak yaptığın yarım tekrarlar için "+ Yarım tekrar" (her dokunuş +1). Seti kaydedince onunla kaydedilir; set sayısına ve rekora girmez.',
     'rep-range': 'Hareketlerin çoğu için genel tekrar aralığını buradan seç. Bir hareket farklı olsun istersen o hareketin ayarlarından aralığını değiştir; o hareket genel değişince etkilenmez.',
-    'muscle-map': 'Kas haritası: hangi kasın kaç set aldığını gösterir. Gri hiç, mavi az, kırmızı çok. Kasa dokununca hangi hareketlerden geldiği çıkar.',
+    'muscle-map': 'Kas haritası: hangi kasın kaç set aldığını gösterir. Renksiz hiç, mavi az, kırmızı çok. Kasa dokununca hangi hareketlerden geldiği çıkar.',
+    'mv-catalog': 'Adı yazmaya başla, altta katalogdan öneriler çıkar. Birini seçersen kas haritası doğru eşleşir. Listede yoksa kendi adını yaz ve hangi harekete benzediğini seç.',
     'step-check': 'Ağırlık adımı doğru olsun: ısınma, hafif ağırlık ve −/+ önerileri buna göre hesaplanır. Altındaki örnek son setine göre ne önerileceğini gösterir.',
     backoff: 'Üst setten sonraki setler düşüş seti: hedef yok, amaç hacim. Set düzenini ⚙︎ Ayarlar → Set düzeni ve hedef\'ten değiştirebilirsin.',
     stopwatch: 'Başlat\'a bas, bitince "Seti kaydet": ölçülen süre otomatik yazılır. Hedef her sette geçen seferden biraz fazlası.',
@@ -2037,7 +2060,9 @@
       '</div><p class="muted small">Hareket bu günün listesinin sonuna eklenir.</p></div>';
     return '<form data-form="exercise" data-id="' + esc(s.id || '') + '">' +
       '<h3>' + (s.id ? esc(e.name) : 'Yeni hareket') + '</h3>' +
-      '<label class="field">Ad<input name="name" value="' + esc(e.name) + '" autocomplete="off"></label>' +
+      '<label class="field">Ad<input name="name" value="' + esc(e.name) + '" autocomplete="off"' + (s.id ? '' : ' placeholder="ör. Lat pulldown" data-mv-suggest="1"') + '></label>' +
+      (s.id ? '' : tip('mv-catalog') + '<div class="mv-suggest" id="mv-suggest"></div>') +
+      (s.id ? '' : movementField(e)) +
       dayField +
       '<div class="field">Tip<div class="chips">' + types.map(([v, n]) =>
         '<label class="chip-radio"><input type="radio" name="type" value="' + v + '"' + (e.type === v ? ' checked' : '') + '><span>' + n + '</span></label>').join('') +
@@ -2548,6 +2573,16 @@
     'hist-group': (el) => { ui.histGroup = el.dataset.g; render(); },
     'ov-group': (el) => { ui.ovGroup = el.dataset.g; render(); },
     'cal-day': (el) => { ui.calSel = ui.calSel === el.dataset.key ? null : el.dataset.key; render(); },
+    // v50: katalogdan hareket seçildi: ad ve kas haritası eşleşmesi doldurulur (render yok)
+    'mv-pick': (el) => {
+      const form = el.closest('form');
+      const m = Muscles.MOVEMENTS.find((x) => x.id === el.dataset.id);
+      if (!form || !m) return;
+      form.querySelector('input[name="name"]').value = m.name;
+      form.querySelector('#mv-select').value = m.id;
+      form.querySelector('#mv-suggest').innerHTML = '';
+      updateMovementField(form);
+    },
     'mm-kind': (el) => {
       ui.mmKind = el.dataset.k;
       render();
@@ -3022,6 +3057,13 @@
       if (flag) flag.value = '';
     }
     if (isDraftInput(ev.target)) readDraftInput(ev.target);
+    // v50: yeni hareketin adı yazılırken katalog önerileri ve kas haritası eşleşmesi (render yok)
+    if (ev.target.name === 'name' && ev.target.form && ev.target.form.dataset.form === 'exercise') {
+      const box = ev.target.form.querySelector('#mv-suggest');
+      if (box) box.innerHTML = mvSuggestHtml(ev.target.value);
+      updateMovementField(ev.target.form);
+    }
+    if (ev.target.name === 'movementId' && ev.target.form) updateMovementField(ev.target.form);
     // v39: ağırlık adımı yazılırken önizleme (yalnızca kutunun metni değişir)
     if (ev.target.name === 'weightStep' && ev.target.form) {
       const box = ev.target.form.querySelector('.step-check');
@@ -3035,6 +3077,7 @@
       const d = readDraftInput(el);
       el.value = el.dataset.field === 'weight' ? L.fmtNum(d.weight) : String(el.dataset.field === 'seconds' ? d.seconds : d.reps);
     }
+    if (el.name === 'movementId' && el.form) updateMovementField(el.form);
     if (el.dataset.action === 'import' && el.files && el.files[0]) {
       importBackup(el.files[0]);
       el.value = ''; // aynı dosya tekrar seçilebilsin
@@ -3065,6 +3108,13 @@
       if (!isTimed && !(rMin > 0 && rMax > rMin && rMax <= 50)) { toast('Tekrar aralığı geçersiz (ör. 6–10)'); return; }
       if (isTimed && !(tStep > 0 && tStep <= 600)) { toast('Süre adımı geçersiz (ör. 5 sn)'); return; }
       let id = form.dataset.id;
+      // v50: yeni hareket katalogla eşleşmediyse hangi harekete benzediği sorulur (ya da "Haritaya katma")
+      if (!id && f.has('movementId') && !f.get('movementId') && !L.guessMovement(name, Muscles)) {
+        const fld = form.querySelector('.mv-field');
+        if (fld) { fld.classList.add('need'); fld.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+        toast('Bu hangi harekete benziyor? Listeden seç ya da "Haritaya katma" de');
+        return;
+      }
       let addedTo = null;
       const toWorkout = !id && !!(ui.sheet && ui.sheet.addToWorkout && activeWorkout());
       if (!id) {
