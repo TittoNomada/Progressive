@@ -152,6 +152,7 @@
   // Sürüm notları (v21): yeni sürüm gelince açılışta bir kez gösterilir (settings.lastSeenVersion).
   // Kullanıcıya dönük, kısa; en yeni üstte. Yeni sürümde buraya bir satır ekle.
   const CHANGELOG = [
+    { v: 47, items: ['Kas haritasında bölgeler kasların gerçek şekline daha iyi oturdu: boyun, omuz, göğüs, kol, ön kol, ön bacak, kalça ve arka bacak.'] },
     { v: 46, items: ['Yeni Görünüm sekmesi: kas haritası büyük figürlerle, önden üstte arkadan altta. Program ve Bu ay arasında geçebilirsin.', 'Bir kasa dokununca adı ve set sayısı ekranın üstünde sabit duruyor.', 'Kanat (lat) ve boyun bölgeleri figüre daha iyi oturdu; seçilen kas artık beyaz çerçeveyle gösteriliyor.'] },
     { v: 45, items: ['Kas haritası artık gerçekçi bir anatomi figürü üzerinde: çalıştığın kaslar figürün üstünde renkleniyor.'] },
     { v: 44, items: ['Kas haritasının çizimi yenilendi: daha gerçekçi kas biçimleri.', 'Gerçekleşen kas haritası artık Özet\'te ay görünümünde; tek haftanın haritası yanıltıcı olduğu için haftada gösterilmiyor.', 'Yeni: Programın kas haritası. Her günü haftada kaç kez yaptığını gir (ör. Push 2, Pull 2), program kağıt üstünde hangi kası ne kadar çalıştırıyor görürsün.'] },
