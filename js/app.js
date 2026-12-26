@@ -7,7 +7,7 @@
   'use strict';
 
   // Her güncellemede artır (index.html'deki ?v= ve sw.js'deki VERSION ile aynı tut).
-  const APP_VERSION = 48;
+  const APP_VERSION = 49;
 
   const L = window.Logic;
   const Store = window.Store;
@@ -730,7 +730,10 @@
   // v44 (kullanıcı isteği): programın kas haritası, plana göre. Her güç günü haftada kaç kez (template.perWeek;
   // girilmemişse son 4 haftadaki sıklık) × planlanan set sayısı. Programı değiştirmeden önce neyin eksik kaldığını gösterir.
   function perWeekOf(t) {
-    return typeof t.perWeek === 'number' ? t.perWeek : L.templateFrequency(state.workouts, t.id, new Date());
+    if (typeof t.perWeek === 'number') return t.perWeek;
+    const f = L.templateFrequency(state.workouts, t.id, new Date());
+    // v49: hiç yapılmamış gün (yeni kullanıcı) haftada 1 sayılır; yoksa programın haritası bomboş çıkıyordu
+    return f || (state.workouts.some((w) => w.templateId === t.id && w.endedAt) ? 0 : 1);
   }
 
   function programMapCard(big) {

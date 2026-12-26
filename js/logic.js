@@ -960,7 +960,8 @@
     const d = days || 28;
     const from = new Date(new Date(now).getTime() - d * 86400000);
     const n = (workouts || []).filter((w) => w.endedAt && w.templateId === templateId && new Date(w.startedAt) >= from && new Date(w.startedAt) <= new Date(now)).length;
-    return Math.round(n / (d / 7));
+    // v49: dönemde en az bir kez yapıldıysa en az 1 (4 haftada 1 kez = 0,25 → 0 olmasın)
+    return n ? Math.max(1, Math.round(n / (d / 7))) : 0;
   }
 
   // Renk kademesi: 0 = hiç, 1..n = eşiklerden kaçını geçtiği (eşikler artan)
