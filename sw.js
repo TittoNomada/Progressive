@@ -1,6 +1,6 @@
 // Çevrimdışı çalışma için uygulama dosyalarını önbelleğe alır.
 // Dosyalarda değişiklik yaptığında VERSION'ı artır (app.js APP_VERSION ve index.html ?v= ile aynı).
-const VERSION = 'progressive-v57';
+const VERSION = 'progressive-v58';
 const FILES = [
   './',
   './index.html',

@@ -7,7 +7,7 @@
   'use strict';
 
   // Her güncellemede artır (index.html'deki ?v= ve sw.js'deki VERSION ile aynı tut).
-  const APP_VERSION = 57;
+  const APP_VERSION = 58;
 
   const L = window.Logic;
   const Store = window.Store;
@@ -662,7 +662,7 @@
   function renderTabbar() {
     const tab = (v, label) => '<button class="tab' + (ui.view === v ? ' on' : '') + '" data-action="tab" data-v="' + v + '"' +
       (ui.view === v ? ' aria-current="page"' : '') + '>' + ICONS[v] + '<span>' + label + '</span></button>';
-    return '<nav class="tabbar">' + tab('home', 'Antrenman') + tab('history', 'Geçmiş') + tab('overview', 'Özet') + tab('muscles', 'Görünüm') + tab('moves', 'Hareketler') + '</nav>';
+    return '<nav class="tabbar">' + tab('home', 'Antrenman') + tab('history', 'Geçmiş') + tab('overview', 'Özet') + tab('muscles', 'Kas haritası') + tab('moves', 'Hareketler') + '</nav>';
   }
 
   // ---------- Geçmiş ----------
@@ -1508,7 +1508,7 @@
       const days = Math.max(7, Math.ceil((Math.min(now, range.end) - range.start) / 86400000));
       body = muscleMapCard(ws, 'week', days / 7, '', '<p class="muted small">Bu ayki antrenmanların, haftalık ortalama.</p>', { always: true, big: true });
     }
-    return '<header class="top"><div><h1>Görünüm</h1></div><div class="segmented">' + seg('plan', 'Program') + seg('month', 'Bu ay') + '</div></header>' + body;
+    return '<header class="top"><div><h1>Kas haritası</h1></div><div class="segmented">' + seg('plan', 'Program') + seg('month', 'Bu ay') + '</div></header>' + body;
   }
 
   function renderOverview() {
@@ -1589,7 +1589,7 @@
     const empty = sum.workoutCount ? '' : '<p class="muted empty">Bu dönemde kayıt yok.</p>';
 
     // v46: kas haritası Görünüm sekmesine taşındı
-    const muscleMap = '<p class="muted small mm-hint">Kas haritası: <button class="link-btn" data-action="tab" data-v="muscles">Görünüm sekmesi →</button></p>';
+    const muscleMap = '<p class="muted small mm-hint"><button class="link-btn" data-action="tab" data-v="muscles">Kas haritası sekmesi →</button></p>';
 
     return '<header class="top"><div><h1>Özet</h1></div><div class="segmented">' + seg('week', 'Hafta') + seg('month', 'Ay') + '</div></header>' +
       groupChips(ui.ovGroup, 'ov-group') +
