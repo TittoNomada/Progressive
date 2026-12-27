@@ -152,6 +152,7 @@
   // Sürüm notları (v21): yeni sürüm gelince açılışta bir kez gösterilir (settings.lastSeenVersion).
   // Kullanıcıya dönük, kısa; en yeni üstte. Yeni sürümde buraya bir satır ekle.
   const CHANGELOG = [
+    { v: 53, items: ['Kas haritasının sınırları araştırmaya göre ayarlandı: haftada 3 setin altı yetersiz, 3–6 orta, 6–15 yeterli, 15 ve üstü aşırı fazla. Tek antrenmanda: 2 altı yetersiz, 2–3 orta, 3–7 yeterli, 7+ aşırı fazla.'] },
     { v: 52, items: ['Kas haritasında seviyelerin adı değişti: Hiç, Yetersiz, Orta, Yeterli, Aşırı fazla.'] },
     { v: 51, items: ['Bel kası (erector spinae) artık belin tamamını kaplıyor; kanatların arasından kalçaya kadar.'] },
     { v: 50, items: ['Yeni hareket eklerken adı yazmaya başlayınca katalogdan öneriler çıkıyor; seçince kas haritası doğru eşleşiyor.', 'Katalogda olmayan bir ad yazarsan hangi harekete benzediği soruluyor, böylece hiçbir hareket haritadan sessizce düşmüyor.'] },

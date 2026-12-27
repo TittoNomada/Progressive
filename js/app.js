@@ -7,7 +7,7 @@
   'use strict';
 
   // Her güncellemede artır (index.html'deki ?v= ve sw.js'deki VERSION ile aynı tut).
-  const APP_VERSION = 52;
+  const APP_VERSION = 53;
 
   const L = window.Logic;
   const Store = window.Store;
@@ -724,7 +724,8 @@
     },
   };
   // Haftalık set eşikleri (araştırmalar: kas başına haftada ~10 set ve üstü bol). Tek antrenmanda daha düşük.
-  const MM_THRESHOLDS = { week: [0, 2, 5, 9], workout: [0, 1, 2.5, 4] };
+  // v53 (kullanıcı isteği, araştırmaya göre): haftada kas başına ~6 set işe yarar, ~10 iyi, 15+ fazladan kazancı az
+  const MM_THRESHOLDS = { week: [0, 3, 6, 15], workout: [0, 2, 3, 7] };
   const MM_LEVEL_NAMES = ['Hiç', 'Yetersiz', 'Orta', 'Yeterli', 'Aşırı fazla']; // v52, kullanıcı isteği
 
   function mirrorPath(d) {
