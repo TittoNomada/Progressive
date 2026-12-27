@@ -771,3 +771,21 @@ details.ins-why[open] summary { margin-bottom: 4px; }
 .mv-bar i.t3 { background: #ff453a; } .mv-bar i.t2 { background: #ff8a7f; } .mv-bar i.t1 { background: #ffc4bd; }
 .mv-note { margin-top: 10px; }
 .tabbar .tab { font-size: 11px; }
+
+/* Dinlenme sayacı (v57) */
+.rest-spacer { height: 84px; }
+.rest-bar { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 40;
+  display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 18px;
+  background: rgba(36, 38, 44, 0.96); border: 1px solid rgba(255, 255, 255, 0.08); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.45);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); max-width: 520px; margin: 0 auto; }
+.rest-bar .rest-mid { flex: 1; display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+.rest-bar .rest-label { font-size: 12px; color: var(--muted, #9a9aa2); letter-spacing: .04em; text-transform: uppercase; }
+.rest-bar .rest-time { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.rest-bar .rest-adj { min-width: 52px; height: 40px; border-radius: 12px; border: 0; background: rgba(255, 255, 255, 0.08); color: inherit; font-size: 15px; font-weight: 600; }
+.rest-bar .rest-x { width: 32px; height: 32px; border-radius: 50%; border: 0; background: transparent; color: var(--muted, #9a9aa2); font-size: 15px; }
+.rest-bar.done { background: rgba(38, 120, 62, 0.96); border-color: rgba(120, 220, 140, 0.35); }
+.rest-bar.done .rest-label { color: #d6ffd9; }
+.rest-chips { flex-wrap: wrap; overflow: visible; }
+/* Çubuğun boş kısmı alttaki düğmelere dokunmayı engellemesin; yalnızca kendi düğmeleri dokunulur */
+.rest-bar { pointer-events: none; }
+.rest-bar button { pointer-events: auto; }

@@ -7,7 +7,7 @@
   'use strict';
 
   // Her güncellemede artır (index.html'deki ?v= ve sw.js'deki VERSION ile aynı tut).
-  const APP_VERSION = 56;
+  const APP_VERSION = 57;
 
   const L = window.Logic;
   const Store = window.Store;
@@ -332,6 +332,7 @@
     if (!d.isWarmup && !timed && d.partials > 0) saved.partials = d.partials;
     delete ui.drafts[exIndex];
     persist();
+    startRest(w, !!d.isWarmup);
     const type = exercise(ex.exerciseId).type;
     const flags = L.recordFlags(type, ex.sets, L.priorBest(state.workouts, type, ex.exerciseId, w.startedAt, w.id));
     if (flags[flags.length - 1]) toast('🏆 Yeni rekor: ' + L.formatSet(type, ex.sets[ex.sets.length - 1]));
@@ -371,6 +372,81 @@
     if (box) box.classList.toggle('reached', target > 0 && sec >= target);
   }
   setInterval(tickStopwatch, 250);
+
+  // ---------- Dinlenme sayacı (v57, eksikler listesi 2. madde) ----------
+  // Set kaydedilince kendiliğinden başlar (ek dokunuş yok). ui.rest = { workoutId, startedAt(ms), seconds, alerted }.
+  // Ekran yeniden çizilmeden yalnızca #rest-time metni ve çubuğun sınıfı güncellenir.
+  let audioCtx = null;
+  function unlockAudio() {
+    // iOS: ses ancak bir dokunuşun içinde açılabilir; "Seti kaydet" dokunuşunda hazırlanır
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      if (!audioCtx) audioCtx = new AC();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    } catch (e) { audioCtx = null; }
+  }
+  function beep() {
+    if (!audioCtx) return;
+    try {
+      const t0 = audioCtx.currentTime;
+      [0, 0.25, 0.5].forEach((dt) => {
+        const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+        o.frequency.value = 880;
+        g.gain.setValueAtTime(0.0001, t0 + dt);
+        g.gain.exponentialRampToValueAtTime(0.3, t0 + dt + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dt + 0.18);
+        o.connect(g); g.connect(audioCtx.destination);
+        o.start(t0 + dt); o.stop(t0 + dt + 0.2);
+      });
+    } catch (e) { /* ses çalınamadı: önemli değil */ }
+  }
+  function startRest(w, isWarmup) {
+    if (w.editingEndedAt) return; // geçmişi düzenlerken sayaç yok
+    const seconds = L.restSecondsFor(state.settings, isWarmup);
+    if (!seconds) { ui.rest = null; return; }
+    if (L.restConfig(state.settings).sound) unlockAudio();
+    ui.rest = { workoutId: w.id, startedAt: Date.now(), seconds, alerted: false };
+  }
+  function restVisible() {
+    const w = activeWorkout();
+    return !!(ui.rest && w && ui.rest.workoutId === w.id && ui.view === 'workout' && !w.editingEndedAt);
+  }
+  function restBar() {
+    if (!restVisible()) return '';
+    const st = L.restState(ui.rest.startedAt, ui.rest.seconds, Date.now());
+    return '<div class="rest-bar' + (st.done ? ' done' : '') + '" id="rest-bar">' +
+      '<button class="rest-adj" data-action="rest-adj" data-d="-15" aria-label="15 saniye azalt">−15</button>' +
+      '<div class="rest-mid"><span class="rest-label" id="rest-label">' + (st.done ? 'Hazır' : 'Dinlenme') + '</span>' +
+      '<span class="rest-time" id="rest-time">' + (st.done ? '+' + L.fmtClock(st.over) : L.fmtClock(st.remaining)) + '</span></div>' +
+      '<button class="rest-adj" data-action="rest-adj" data-d="15" aria-label="15 saniye artır">+15</button>' +
+      '<button class="rest-x" data-action="rest-stop" aria-label="Sayacı kapat">✕</button></div>';
+  }
+  function tickRest() {
+    if (!ui.rest) return;
+    const st = L.restState(ui.rest.startedAt, ui.rest.seconds, Date.now());
+    if (st.done && !ui.rest.alerted) {
+      ui.rest.alerted = true;
+      if (restVisible()) {
+        if (L.restConfig(state.settings).sound) beep();
+        try { if (navigator.vibrate) navigator.vibrate([200, 100, 200]); } catch (e) { /* yok */ }
+      }
+    }
+    if (st.over > 300) { // 5 dk sonra kendiliğinden kapanır
+      ui.rest = null;
+      const bar = document.getElementById('rest-bar');
+      if (bar) bar.remove();
+      return;
+    }
+    const el = document.getElementById('rest-time');
+    if (!el) return;
+    el.textContent = st.done ? '+' + L.fmtClock(st.over) : L.fmtClock(st.remaining);
+    const bar = document.getElementById('rest-bar');
+    if (bar) bar.classList.toggle('done', st.done);
+    const lab = document.getElementById('rest-label');
+    if (lab) lab.textContent = st.done ? 'Hazır' : 'Dinlenme';
+  }
+  setInterval(tickRest, 250);
 
   function scrollToCard(i) {
     requestAnimationFrame(() => {
@@ -1050,6 +1126,7 @@
     'set-log': '−/+ ile ayarla ya da kutuya yazarak gir, sonra Seti kaydet. −/+ adımını hareketin ⋯ menüsü → Ayarlar\'dan değiştirebilirsin.',
     target: '🎯 Bugünkü hedefin: geçen seferinden biraz fazlası. Değerler buna göre hazır gelir; yapamazsan değiştirip kaydet.',
     warmup: 'Isınma setini "Isınma" ile işaretle; ilerleme ve rekor hesabına girmez. Önerilen ağırlık ve tekrarı ⚙︎ Ayarlar → Isınma seti\'nden değiştirebilirsin.',
+    rest: 'Set kaydedince dinlenme sayacı kendiliğinden başlar, süre dolunca ses ve titreşimle haber verir. −15/+15 ile ayarla; süreyi, sesi ya da sayacı tamamen kapatmayı ⚙︎ Ayarlar → Dinlenme sayacı\'ndan seçersin.',
     'add-exercise': 'Hareket eklerken bu güne kalıcı eklemek isteyip istemediğin sorulur. Çıkardığın ya da taşıdığın hareketler sadece bu antrenmana aittir.',
     cardio: 'Makinedeki kaloriyi girersen haftalık kalori özetin doğru olur. Göremediysen "Kaloriyi tahmin et".',
     summary: 'Bir hareketin adına dokunursan o hareketin grafiğini ve rekorlarını görürsün.',
@@ -1655,7 +1732,7 @@
       '<button class="pill-btn" data-action="finish">' + (editing ? 'Kaydet' : 'Bitir') + '</button></header>' +
       topTip + warmTop +
       cards +
-      (totalSets ? tip('add-exercise') : '') +
+      (totalSets ? (restVisible() ? tip('rest', 'add-exercise') : tip('add-exercise')) : '') +
       '<button class="ghost-btn" data-action="add-exercise">+ Hareket ekle</button>' +
       '<section class="cardio-section"><p class="section-label">Kardiyo</p>' + cardio + cardioTotalLine(w.cardio) +
       '<button class="ghost-btn" data-action="add-cardio">+ Kardiyo ekle</button></section>' +
@@ -1664,7 +1741,8 @@
           '<button class="text-btn" data-action="edit-exit">Kaydetmeden çık</button>' +
           '<p class="muted small center-text">Tarih ve süre değişmez; değişiklikler ' + esc(L.dateTr(w.startedAt, { noYear: true })) + ' kaydına girer.</p>'
         : '<button class="primary wide" data-action="finish">Antrenmanı bitir</button>' +
-          '<button class="text-btn danger" data-action="discard">Antrenmanı sil</button>');
+          '<button class="text-btn danger" data-action="discard">Antrenmanı sil</button>') +
+      (restVisible() ? '<div class="rest-spacer"></div>' + restBar() : '');
   }
 
   function renderExerciseCard(w, ex, i, focused) {
@@ -1954,6 +2032,7 @@
       '</section>' +
       repRangeSection() +
       warmupSection() +
+      restSection() +
       '<section class="card"><p class="section-label">Haftalık kardiyo hedefi</p>' +
       stepperPlain('goal', state.settings.weeklyCardioGoal, 'dk') +
       // v39: ısınma yürüyüşü kardiyoya sayılsın mı
@@ -2032,6 +2111,24 @@
         : '<div class="wu-row"><span>Çalışma ağırlığının yüzde kaçı</span>' + stepperPlain('wu-pct', c.percent, '%') + '</div>') +
       '<div class="wu-row"><span>Tekrar</span>' + stepperPlain('wu-reps', c.reps, 'tekrar') + '</div>' +
       '<p class="muted small">Örnek: 30 kg, ağırlık adımı 2,5 → ısınma <b>' + esc(L.fmtNum(ex.weight)) + ' kg × ' + ex.reps + '</b></p></section>';
+  }
+
+  function restSection() {
+    const r = L.restConfig(state.settings);
+    const name = (s) => (s % 60 ? L.fmtNum(s / 60) : s / 60) + ' dk';
+    return '<section class="card"><p class="section-label">Dinlenme sayacı</p>' +
+      '<div class="chips-row"><button class="chip-tab' + (r.on ? ' on' : '') + '" data-action="rest-on" data-v="1">Açık</button>' +
+      '<button class="chip-tab' + (r.on ? '' : ' on') + '" data-action="rest-on" data-v="0">Kapalı</button></div>' +
+      (r.on
+        ? '<p class="muted small">Set kaydedince kendiliğinden başlar. Isınma setinden sonra en çok 1 dk.</p>' +
+          '<p class="small wac-label">Süre</p><div class="chips-row rest-chips">' + L.REST_PRESETS.map((s) => '<button class="chip-tab' + (r.seconds === s ? ' on' : '') +
+            '" data-action="rest-set" data-s="' + s + '">' + name(s) + '</button>').join('') + '</div>' +
+          '<p class="small wac-label">Süre dolunca ses</p><div class="chips-row">' +
+          '<button class="chip-tab' + (r.sound ? ' on' : '') + '" data-action="rest-sound" data-v="1">Açık</button>' +
+          '<button class="chip-tab' + (r.sound ? '' : ' on') + '" data-action="rest-sound" data-v="0">Kapalı</button></div>' +
+          '<p class="muted small">Telefon sessizdeyse iPhone ses çalmaz; Android titreşir.</p>'
+        : '<p class="muted small">Set kaydedince sayaç çıkmaz. Açınca son seçtiğin süre (' + name(r.seconds) + ') geri gelir.</p>') +
+      '</section>';
   }
 
   function stepperPlain(field, value, unit) {
@@ -3009,6 +3106,34 @@
       persist();
       render();
       toast('Tüm hareketler ' + n + ' set');
+    },
+    'rest-adj': (el) => {
+      if (!ui.rest) return;
+      const st = L.restState(ui.rest.startedAt, ui.rest.seconds, Date.now());
+      const d = Number(el.dataset.d) || 0;
+      // Süre dolduysa +15 yeni bir 15 sn başlatır
+      if (st.done) { if (d > 0) ui.rest = { workoutId: ui.rest.workoutId, startedAt: Date.now(), seconds: d, alerted: false }; }
+      else { ui.rest.seconds = Math.max(5, ui.rest.seconds + d); ui.rest.alerted = false; }
+      tickRest();
+    },
+    'rest-stop': () => { ui.rest = null; const bar = document.getElementById('rest-bar'); if (bar) bar.remove(); },
+    'rest-on': (el) => {
+      const on = el.dataset.v === '1';
+      state.settings.rest = Object.assign(L.restConfig(state.settings), { on });
+      if (!on) ui.rest = null;
+      persist();
+      render();
+    },
+    'rest-set': (el) => {
+      state.settings.rest = Object.assign(L.restConfig(state.settings), { seconds: Number(el.dataset.s) });
+      persist();
+      render();
+    },
+    'rest-sound': (el) => {
+      state.settings.rest = Object.assign(L.restConfig(state.settings), { sound: el.dataset.v === '1' });
+      persist();
+      if (el.dataset.v === '1') { unlockAudio(); beep(); }
+      render();
     },
     'wac': (el) => {
       state.settings.warmupAsCardio = el.dataset.v === '1';

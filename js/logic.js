@@ -947,6 +947,29 @@
   }
 
   // Bu harekete bağlı (ana) hareketlerin ve son `days` günde yapılan çalışma seti sayıları (makineler dahil).
+  // ---------- Dinlenme sayacı (v57) ----------
+  // settings.rest = { on, seconds, sound }; on: false = kapalı (süre saklı kalır). Eski seconds: 0 = kapalı.
+  // Isınma setinden sonra en çok 60 sn.
+  const REST_DEFAULT = { on: true, seconds: 120, sound: true };
+  const REST_PRESETS = [60, 90, 120, 180];
+  function restConfig(settings) {
+    const r = (settings && settings.rest) || {};
+    const sec = Number.isFinite(r.seconds) ? Math.max(0, r.seconds) : REST_DEFAULT.seconds;
+    return { on: r.on !== false && sec > 0, seconds: sec || REST_DEFAULT.seconds, sound: r.sound !== false };
+  }
+  function restSecondsFor(settings, isWarmup) {
+    const c = restConfig(settings);
+    if (!c.on) return 0;
+    return isWarmup ? Math.min(60, c.seconds) : c.seconds;
+  }
+  // Kalan süre (sn, aşağı yuvarlanmaz: 0,4 sn kaldıysa 1) ve süre dolduysa kaç sn geçti
+  function restState(startedAt, seconds, now) {
+    const el = Math.max(0, (now - startedAt) / 1000);
+    const left = seconds - el;
+    return left > 0 ? { remaining: Math.ceil(left), over: 0, done: false } : { remaining: 0, over: Math.floor(-left), done: true };
+  }
+  function fmtClock(sec) { sec = Math.max(0, Math.round(sec)); return Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'); }
+
   function movementUsage(state, movementId, catalog, now, days) {
     const ex = state.exercises || {};
     const out = [];
@@ -1359,7 +1382,7 @@
 
   return {
     E1RM_MAX_REPS, fmtNum, parseNum, formatSet, formatSetFull, dropDraft, bestEver, stepValue,
-    positionBests, reorderDayItems, stepPlannedSets, guessMovement, searchMovements, movementOf, movementTiers, movementUsage, muscleVolume, muscleLevel, planWorkouts, templateFrequency, heaviestWeight, machineCarry, REP_PRESETS, generalRepRange, followsGeneral, applyGeneralRepRange, ownRepExercises, weightStepCheck, countsAsCardio, PLANNED_SETS_MAX, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
+    positionBests, reorderDayItems, stepPlannedSets, guessMovement, searchMovements, movementOf, movementTiers, movementUsage, REST_DEFAULT, REST_PRESETS, restConfig, restSecondsFor, restState, fmtClock, muscleVolume, muscleLevel, planWorkouts, templateFrequency, heaviestWeight, machineCarry, REP_PRESETS, generalRepRange, followsGeneral, applyGeneralRepRange, ownRepExercises, weightStepCheck, countsAsCardio, PLANNED_SETS_MAX, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
     compareScores, totalLoad, compareSets, bestSet, trend, lastPerformance, prefill, periodRange,
     hasStrengthSets, cardioMinutes, summarize, daysSince, bodyWeightStatus, weeklyBodyWeight, MONTHS_TR, dateTr,
     backupFileName, relativeDay, dayKey, workingSetCount, workoutStats, history, periodLabel,
