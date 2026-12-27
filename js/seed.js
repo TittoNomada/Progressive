@@ -152,6 +152,7 @@
   // Sürüm notları (v21): yeni sürüm gelince açılışta bir kez gösterilir (settings.lastSeenVersion).
   // Kullanıcıya dönük, kısa; en yeni üstte. Yeni sürümde buraya bir satır ekle.
   const CHANGELOG = [
+    { v: 52, items: ['Kas haritasında seviyelerin adı değişti: Hiç, Yetersiz, Orta, Yeterli, Aşırı fazla.'] },
     { v: 51, items: ['Bel kası (erector spinae) artık belin tamamını kaplıyor; kanatların arasından kalçaya kadar.'] },
     { v: 50, items: ['Yeni hareket eklerken adı yazmaya başlayınca katalogdan öneriler çıkıyor; seçince kas haritası doğru eşleşiyor.', 'Katalogda olmayan bir ad yazarsan hangi harekete benzediği soruluyor, böylece hiçbir hareket haritadan sessizce düşmüyor.'] },
     { v: 49, items: ['Programın kas haritası: henüz yapmadığın günler haftada 1 kez sayılıyor, ayda bir yaptığın gün de artık 0 görünmüyor.'] },

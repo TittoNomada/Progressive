@@ -7,7 +7,7 @@
   'use strict';
 
   // Her güncellemede artır (index.html'deki ?v= ve sw.js'deki VERSION ile aynı tut).
-  const APP_VERSION = 51;
+  const APP_VERSION = 52;
 
   const L = window.Logic;
   const Store = window.Store;
@@ -725,7 +725,7 @@
   };
   // Haftalık set eşikleri (araştırmalar: kas başına haftada ~10 set ve üstü bol). Tek antrenmanda daha düşük.
   const MM_THRESHOLDS = { week: [0, 2, 5, 9], workout: [0, 1, 2.5, 4] };
-  const MM_LEVEL_NAMES = ['hiç', 'az', 'orta', 'iyi', 'çok'];
+  const MM_LEVEL_NAMES = ['Hiç', 'Yetersiz', 'Orta', 'Yeterli', 'Aşırı fazla']; // v52, kullanıcı isteği
 
   function mirrorPath(d) {
     return d.replace(/(-?\d+(?:\.\d+)?) (-?\d+(?:\.\d+)?)/g, (m, x, y) => Math.round((433 - Number(x)) * 10) / 10 + ' ' + y);
@@ -800,7 +800,7 @@
     const th = MM_THRESHOLDS[scale];
     const big = opts && opts.big;
     const colorNote = '<p class="muted small">Renk: ' + (scale === 'week' ? 'haftada' : 'bu antrenmanda') + ' kas başına set (ana kas tam, yardımcı kas payı kadar). ' +
-      (opts && opts.plan ? 'Plana göre, haftada. ' : '') + 'Az &lt;' + L.fmtNum(th[1]) + ', orta ' + L.fmtNum(th[1]) + '–' + L.fmtNum(th[2]) + ', iyi ' + L.fmtNum(th[2]) + '–' + L.fmtNum(th[3]) + ', çok ' + L.fmtNum(th[3]) + '+.</p>';
+      (opts && opts.plan ? 'Plana göre, haftada. ' : '') + 'Yetersiz &lt;' + L.fmtNum(th[1]) + ', orta ' + L.fmtNum(th[1]) + '–' + L.fmtNum(th[2]) + ', yeterli ' + L.fmtNum(th[2]) + '–' + L.fmtNum(th[3]) + ', aşırı fazla ' + L.fmtNum(th[3]) + '+.</p>';
     const lowHtml = (low ? '<p class="small mm-low-label">' + (scale === 'week' ? 'Eksik kalanlar' : 'Bu antrenmanda az çalışanlar') + '</p><div class="mm-low">' + low + '</div>' : '') +
       (v.unmapped.length ? '<p class="muted small">Haritada yok: ' + v.unmapped.map((id) => esc(exercise(id).name)).join(', ') +
         '. Hareketin ayarlarından "Kas haritası" seç.</p>' : '');
@@ -1061,7 +1061,7 @@
     record: '🏆 işareti kişisel rekor: o set bu hareketteki tüm zamanların en iyisi.',
     drop: 'Setin hemen ardından ağırlığı düşürüp devam ettiysen kaydetmeden önce "+ Drop set", zorlanarak yaptığın yarım tekrarlar için "+ Yarım tekrar" (her dokunuş +1). Seti kaydedince onunla kaydedilir; set sayısına ve rekora girmez.',
     'rep-range': 'Hareketlerin çoğu için genel tekrar aralığını buradan seç. Bir hareket farklı olsun istersen o hareketin ayarlarından aralığını değiştir; o hareket genel değişince etkilenmez.',
-    'muscle-map': 'Kas haritası: hangi kasın kaç set aldığını gösterir. Renksiz hiç, mavi az, kırmızı çok. Kasa dokununca hangi hareketlerden geldiği çıkar.',
+    'muscle-map': 'Kas haritası: hangi kasın kaç set aldığını gösterir. Renksiz hiç, mavi yetersiz, mor orta, turuncu yeterli, kırmızı aşırı fazla. Kasa dokununca hangi hareketlerden geldiği çıkar.',
     'mv-catalog': 'Adı yazmaya başla, altta katalogdan öneriler çıkar. Birini seçersen kas haritası doğru eşleşir. Listede yoksa kendi adını yaz ve hangi harekete benzediğini seç.',
     'step-check': 'Ağırlık adımı doğru olsun: ısınma, hafif ağırlık ve −/+ önerileri buna göre hesaplanır. Altındaki örnek son setine göre ne önerileceğini gösterir.',
     backoff: 'Üst setten sonraki setler düşüş seti: hedef yok, amaç hacim. Set düzenini ⚙︎ Ayarlar → Set düzeni ve hedef\'ten değiştirebilirsin.',
