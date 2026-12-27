@@ -152,6 +152,7 @@
   // Sürüm notları (v21): yeni sürüm gelince açılışta bir kez gösterilir (settings.lastSeenVersion).
   // Kullanıcıya dönük, kısa; en yeni üstte. Yeni sürümde buraya bir satır ekle.
   const CHANGELOG = [
+    { v: 56, items: ['Kas payları makalelerin tam metinleriyle yeniden kontrol edildi: leg press ve squat kalçayı daha çok, seated calf raise baldırın üst kasını daha az sayıyor; row ve pulldown pazuya daha çok katkı veriyor.'] },
     { v: 55, items: ['Yeni Hareketler sekmesi: 64 hareketin hangi kasları ne kadar çalıştırdığı. Harekete dokununca kaslar figürün üstünde kırmızıyla parlıyor, altında kas kas liste.', 'Ararken hareket ya da kas adı yazabilirsin (ör. göğüs, row).'] },
     { v: 54, items: ['Görünüm sekmesinde seviyelerin neye göre belirlendiği yazıyor: haftada ~6 set işe yarar, ~10 iyi, 15 üstü az kazandırır.'] },
     { v: 53, items: ['Kas haritasının sınırları araştırmaya göre ayarlandı: haftada 3 setin altı yetersiz, 3–6 orta, 6–15 yeterli, 15 ve üstü aşırı fazla. Tek antrenmanda: 2 altı yetersiz, 2–3 orta, 3–7 yeterli, 7+ aşırı fazla.'] },

@@ -7,7 +7,7 @@
   'use strict';
 
   // Her güncellemede artır (index.html'deki ?v= ve sw.js'deki VERSION ile aynı tut).
-  const APP_VERSION = 55;
+  const APP_VERSION = 56;
 
   const L = window.Logic;
   const Store = window.Store;
