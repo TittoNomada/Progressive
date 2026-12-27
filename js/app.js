@@ -7,7 +7,7 @@
   'use strict';
 
   // Her güncellemede artır (index.html'deki ?v= ve sw.js'deki VERSION ile aynı tut).
-  const APP_VERSION = 53;
+  const APP_VERSION = 54;
 
   const L = window.Logic;
   const Store = window.Store;
@@ -801,7 +801,8 @@
     const th = MM_THRESHOLDS[scale];
     const big = opts && opts.big;
     const colorNote = '<p class="muted small">Renk: ' + (scale === 'week' ? 'haftada' : 'bu antrenmanda') + ' kas başına set (ana kas tam, yardımcı kas payı kadar). ' +
-      (opts && opts.plan ? 'Plana göre, haftada. ' : '') + 'Yetersiz &lt;' + L.fmtNum(th[1]) + ', orta ' + L.fmtNum(th[1]) + '–' + L.fmtNum(th[2]) + ', yeterli ' + L.fmtNum(th[2]) + '–' + L.fmtNum(th[3]) + ', aşırı fazla ' + L.fmtNum(th[3]) + '+.</p>';
+      (opts && opts.plan ? 'Plana göre, haftada. ' : '') + 'Yetersiz &lt;' + L.fmtNum(th[1]) + ', orta ' + L.fmtNum(th[1]) + '–' + L.fmtNum(th[2]) + ', yeterli ' + L.fmtNum(th[2]) + '–' + L.fmtNum(th[3]) + ', aşırı fazla ' + L.fmtNum(th[3]) + '+.' +
+      (scale === 'week' ? ' <br>Neden: araştırmalara göre kas başına haftada ~6 set işe yarar, ~10 set iyi bir hacim; 15 setin üstünde her ek set çok az kazandırır ama yorgunluğu artırır. Her kası yeterli seviyede tutmak, birkaçını aşırıya itmekten daha verimli.' : '') + '</p>';
     const lowHtml = (low ? '<p class="small mm-low-label">' + (scale === 'week' ? 'Eksik kalanlar' : 'Bu antrenmanda az çalışanlar') + '</p><div class="mm-low">' + low + '</div>' : '') +
       (v.unmapped.length ? '<p class="muted small">Haritada yok: ' + v.unmapped.map((id) => esc(exercise(id).name)).join(', ') +
         '. Hareketin ayarlarından "Kas haritası" seç.</p>' : '');
