@@ -938,6 +938,34 @@
     return guessMovement(e.name, catalog);
   }
 
+  // v55 (kullanıcı isteği): Hareketler sekmesi. Hareketin çalıştırdığı bölgeler paya göre üç kademe:
+  // ana (≥ 0,75), yardımcı (0,4–0,75), az (< 0,4). Büyükten küçüğe.
+  function movementTiers(movement) {
+    return Object.entries((movement && movement.shares) || {}).filter(([, v]) => v > 0)
+      .sort((a, b) => b[1] - a[1])
+      .map(([region, share]) => ({ region, share, tier: share >= 0.75 ? 3 : share >= 0.4 ? 2 : 1 }));
+  }
+
+  // Bu harekete bağlı (ana) hareketlerin ve son `days` günde yapılan çalışma seti sayıları (makineler dahil).
+  function movementUsage(state, movementId, catalog, now, days) {
+    const ex = state.exercises || {};
+    const out = [];
+    const since = new Date(now || Date.now()).getTime() - (days || 28) * 86400000;
+    for (const e of Object.values(ex)) {
+      if (e.groupOf || e.archived) continue;
+      const m = movementOf(ex, e.id, catalog);
+      if (!m || m.id !== movementId) continue;
+      const ids = new Set(machineIds(ex, e.id));
+      let sets = 0;
+      for (const w of state.workouts || []) {
+        if (!w.endedAt || new Date(w.startedAt).getTime() < since) continue;
+        for (const x of w.exercises) if (ids.has(x.exerciseId)) sets += x.sets.filter(isWorkingSet).length;
+      }
+      out.push({ exerciseId: e.id, sets });
+    }
+    return out.sort((a, b) => b.sets - a.sets);
+  }
+
   // Bölge başına çalışma seti × pay. Isınma ve drop sayılmaz. contrib: bölge → { exerciseId (ana hareket): set }
   function muscleVolume(workouts, exercises, catalog) {
     const byRegion = {};
@@ -1331,7 +1359,7 @@
 
   return {
     E1RM_MAX_REPS, fmtNum, parseNum, formatSet, formatSetFull, dropDraft, bestEver, stepValue,
-    positionBests, reorderDayItems, stepPlannedSets, guessMovement, searchMovements, movementOf, muscleVolume, muscleLevel, planWorkouts, templateFrequency, heaviestWeight, machineCarry, REP_PRESETS, generalRepRange, followsGeneral, applyGeneralRepRange, ownRepExercises, weightStepCheck, countsAsCardio, PLANNED_SETS_MAX, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
+    positionBests, reorderDayItems, stepPlannedSets, guessMovement, searchMovements, movementOf, movementTiers, movementUsage, muscleVolume, muscleLevel, planWorkouts, templateFrequency, heaviestWeight, machineCarry, REP_PRESETS, generalRepRange, followsGeneral, applyGeneralRepRange, ownRepExercises, weightStepCheck, countsAsCardio, PLANNED_SETS_MAX, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
     compareScores, totalLoad, compareSets, bestSet, trend, lastPerformance, prefill, periodRange,
     hasStrengthSets, cardioMinutes, summarize, daysSince, bodyWeightStatus, weeklyBodyWeight, MONTHS_TR, dateTr,
     backupFileName, relativeDay, dayKey, workingSetCount, workoutStats, history, periodLabel,

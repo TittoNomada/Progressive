@@ -7,7 +7,7 @@
   'use strict';
 
   // Her güncellemede artır (index.html'deki ?v= ve sw.js'deki VERSION ile aynı tut).
-  const APP_VERSION = 54;
+  const APP_VERSION = 55;
 
   const L = window.Logic;
   const Store = window.Store;
@@ -19,6 +19,7 @@
     view: state.activeWorkoutId ? 'workout' : 'home', // home | workout | summary | settings | history | detail | overview | exercise
     detailId: null,     // geçmişte açık antrenman
     ovKind: 'week',     // özet: 'week' | 'month'
+    mvId: null,         // Hareketler sekmesi (v55): açık hareket
     mmKind: 'plan',     // Görünüm sekmesi (v46): 'plan' | 'month'
     ovOffset: 0,        // özet: 0 = bu dönem, -1 = önceki ...
     histGroup: 'all',   // geçmiş sekmesi: 'all' ya da şablon id'si
@@ -523,7 +524,7 @@
 
   // ---------- Ekranlar ----------
 
-  const TAB_VIEWS = ['home', 'history', 'overview', 'muscles'];
+  const TAB_VIEWS = ['home', 'history', 'overview', 'muscles', 'moves'];
 
   function render() {
     // İlk açılış (v19): kurulum bitmeden başka ekran yok
@@ -553,7 +554,7 @@
   function renderView() {
     const html = renderViewInner();
     const screenTip = { home: ['home'], history: ['history', 'hist-tabs'], overview: ['overview', 'ov-tabs', 'progress'], exercise: ['exercise', 'e1rm'],
-      settings: ['settings', 'backup', 'target-mode', 'day-sets'], summary: ['finish', 'summary'], detail: ['detail'] }[ui.view];
+      settings: ['settings', 'backup', 'target-mode', 'day-sets'], summary: ['finish', 'summary'], detail: ['detail'], moves: ['moves'] }[ui.view];
     return screenTip ? withScreenTip(html, screenTip) : html;
   }
 
@@ -566,6 +567,8 @@
       : ui.view === 'detail' ? renderDetail()
       : ui.view === 'overview' ? renderOverview()
       : ui.view === 'muscles' ? renderMuscles()
+      : ui.view === 'moves' ? renderMoves()
+      : ui.view === 'move' ? renderMove()
       : ui.view === 'exercise' ? renderExercisePage()
       : renderHome();
   }
@@ -576,13 +579,14 @@
     home: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 7v10M3.5 9.5v5M17.5 7v10M20.5 9.5v5M6.5 12h11"/></svg>',
     history: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2.5"/><path d="M4 10h16M9 3v4M15 3v4"/></svg>',
     overview: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-7M12 20V5M19 20v-10"/></svg>',
+    moves: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>',
     muscles: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="4.5" r="2"/><path d="M5 8.5c2.5 1 4.5 1.3 7 1.3s4.5-.3 7-1.3M12 9.8v5.2M9 21l1.5-6h3L15 21M8.5 10l-1 5M15.5 10l1 5"/></svg>',
   };
 
   function renderTabbar() {
     const tab = (v, label) => '<button class="tab' + (ui.view === v ? ' on' : '') + '" data-action="tab" data-v="' + v + '"' +
       (ui.view === v ? ' aria-current="page"' : '') + '>' + ICONS[v] + '<span>' + label + '</span></button>';
-    return '<nav class="tabbar">' + tab('home', 'Antrenman') + tab('history', 'Geçmiş') + tab('overview', 'Özet') + tab('muscles', 'Görünüm') + '</nav>';
+    return '<nav class="tabbar">' + tab('home', 'Antrenman') + tab('history', 'Geçmiş') + tab('overview', 'Özet') + tab('muscles', 'Görünüm') + tab('moves', 'Hareketler') + '</nav>';
   }
 
   // ---------- Geçmiş ----------
@@ -1064,6 +1068,7 @@
     drop: 'Setin hemen ardından ağırlığı düşürüp devam ettiysen kaydetmeden önce "+ Drop set", zorlanarak yaptığın yarım tekrarlar için "+ Yarım tekrar" (her dokunuş +1). Seti kaydedince onunla kaydedilir; set sayısına ve rekora girmez.',
     'rep-range': 'Hareketlerin çoğu için genel tekrar aralığını buradan seç. Bir hareket farklı olsun istersen o hareketin ayarlarından aralığını değiştir; o hareket genel değişince etkilenmez.',
     'muscle-map': 'Kas haritası: hangi kasın kaç set aldığını gösterir. Renksiz hiç, mavi yetersiz, mor orta, turuncu yeterli, kırmızı aşırı fazla. Kasa dokununca hangi hareketlerden geldiği çıkar.',
+    'moves': 'Hareket kataloğu: her hareketin hangi kasları ne kadar çalıştırdığı. Bir harekete dokun, kasları figürün üstünde gör.',
     'mv-catalog': 'Adı yazmaya başla, altta katalogdan öneriler çıkar. Birini seçersen kas haritası doğru eşleşir. Listede yoksa kendi adını yaz ve hangi harekete benzediğini seç.',
     'step-check': 'Ağırlık adımı doğru olsun: ısınma, hafif ağırlık ve −/+ önerileri buna göre hesaplanır. Altındaki örnek son setine göre ne önerileceğini gösterir.',
     backoff: 'Üst setten sonraki setler düşüş seti: hedef yok, amaç hacim. Set düzenini ⚙︎ Ayarlar → Set düzeni ve hedef\'ten değiştirebilirsin.',
@@ -1335,6 +1340,81 @@
   }
 
   // ---------- Özet ----------
+
+  // ---------- Hareketler sekmesi (v55, kullanıcı isteği): katalog ve hareket sayfası ----------
+  const GROUP_TR = { Chest: 'Göğüs', Shoulders: 'Omuz', Back: 'Sırt', Arms: 'Kol', Forearms: 'Ön kol', Core: 'Karın', Hips: 'Kalça', Thighs: 'Bacak', Calves: 'Kalf', Neck: 'Boyun' };
+  const GROUP_ORDER = ['Chest', 'Shoulders', 'Back', 'Arms', 'Forearms', 'Core', 'Hips', 'Thighs', 'Calves', 'Neck'];
+  const TIER_NAMES = { 3: 'Ana kas', 2: 'Yardımcı', 1: 'Az' };
+
+  function renderMoves() {
+    const mine = new Set(Object.values(state.exercises).filter((e) => !e.groupOf && !e.archived)
+      .map((e) => (L.movementOf(state.exercises, e.id, Muscles) || {}).id).filter(Boolean));
+    const row = (m) => {
+      const t = L.movementTiers(m);
+      const main = t.filter((x) => x.tier === 3).map((x) => regionOf(x.region).tr);
+      const help = t.filter((x) => x.tier === 2).slice(0, 3).map((x) => regionOf(x.region).tr);
+      const search = (m.name + ' ' + (m.variations || '') + ' ' + t.map((x) => regionOf(x.region).tr + ' ' + regionOf(x.region).name).join(' ')).toLocaleLowerCase('tr');
+      return '<button class="row-btn mv-row" data-action="open-move" data-id="' + esc(m.id) + '" data-s="' + esc(search) + '">' +
+        '<span class="mv-row-main"><span><b>' + esc(m.name) + '</b>' + (mine.has(m.id) ? ' <span class="mv-mine" title="Programında var">✓</span>' : '') + '</span>' +
+        '<span class="muted small mv-row-sub"><span class="mv-dot t3"></span>' + esc(main.join(', ')) +
+        (help.length ? ' · <span class="mv-dot t2"></span>' + esc(help.join(', ')) : '') + '</span></span><span class="chev">›</span></button>';
+    };
+    const groups = GROUP_ORDER.map((g) => {
+      const items = Muscles.MOVEMENTS.filter((m) => m.group === g);
+      return items.length ? '<section class="mv-group" data-g="' + g + '"><p class="section-label">' + esc(GROUP_TR[g] || g) + ' <span class="muted">· ' + items.length + '</span></p>' +
+        items.map(row).join('') + '</section>' : '';
+    }).join('');
+    return '<header class="top"><div><h1>Hareketler</h1><p class="muted small">' + Muscles.MOVEMENTS.length + ' hareket · hangi kası ne kadar çalıştırır</p></div></header>' +
+      '<input class="mv-search" type="search" placeholder="Ara: hareket ya da kas (ör. göğüs, row)" autocomplete="off" data-mv-filter="1">' +
+      '<p class="muted small mv-legend-line"><span class="mv-dot t3"></span>ana kas · <span class="mv-dot t2"></span>yardımcı · <span class="mv-mine">✓</span> programında var</p>' +
+      groups + '<p class="muted empty mv-none" hidden>Eşleşen hareket yok.</p>';
+  }
+
+  function moveFigure(view, tiers) {
+    const paths = BODY[view];
+    const by = Object.fromEntries(tiers.map((x) => [x.region, x.tier]));
+    const regs = Object.entries(paths).map(([id, d]) => {
+      const t = by[id];
+      if (!t) return '';
+      const cls = 'mv-r mv-t' + t;
+      return '<path class="' + cls + '" d="' + d + '"/><path class="' + cls + '" d="' + mirrorPath(d) + '"/>';
+    }).join('');
+    const glow = Object.entries(paths).filter(([id]) => by[id] === 3)
+      .map(([, d]) => '<path class="mv-glow" d="' + d + '"/><path class="mv-glow" d="' + mirrorPath(d) + '"/>').join('');
+    return '<svg class="mm-fig mv-fig" viewBox="-6 0 446 896" role="img" aria-label="' + (view === 'front' ? 'Önden' : 'Arkadan') + '">' +
+      '<image href="img/body-' + view + '.webp?v=' + APP_VERSION + '" x="0" y="0" width="434" height="896"/>' + regs + glow + '</svg>';
+  }
+
+  function renderMove() {
+    const m = Muscles.MOVEMENTS.find((x) => x.id === ui.mvId);
+    if (!m) { ui.view = 'moves'; return renderMoves(); }
+    const tiers = L.movementTiers(m);
+    // Hangi görünüş: hareketin çalıştırdığı kaslardan çizilen bölgesi olan taraf(lar)
+    const views = ['front', 'back'].filter((v) => tiers.some((x) => BODY[v][x.region]));
+    const figs = '<div class="mv-figs' + (views.length === 2 ? ' two' : '') + '">' + views.map((v) =>
+      '<div><p class="section-label">' + (v === 'front' ? 'Önden' : 'Arkadan') + '</p>' + moveFigure(v, tiers) + '</div>').join('') + '</div>';
+    const legend = '<div class="mm-legend mv-legend">' + [3, 2, 1].filter((t) => tiers.some((x) => x.tier === t))
+      .map((t) => '<span><i class="mv-sw t' + t + '"></i>' + TIER_NAMES[t] + '</span>').join('') + '</div>';
+    const list = tiers.map((x) => {
+      const r = regionOf(x.region);
+      return '<div class="mv-musc"><div class="mv-musc-top"><span><b>' + esc(r.tr) + '</b> <span class="muted small">' + esc(r.name) + '</span></span>' +
+        '<span class="small mv-tier t' + x.tier + '">' + TIER_NAMES[x.tier] + ' · ' + L.fmtNum(x.share) + '</span></div>' +
+        '<div class="mv-bar"><i class="t' + x.tier + '" style="width:' + Math.round(x.share * 100) + '%"></i></div>' +
+        (BODY.front[x.region] || BODY.back[x.region] ? '' : '<p class="muted small">Derinde, figürde görünmüyor.</p>') + '</div>';
+    }).join('');
+    const usage = L.movementUsage(state, m.id, Muscles, new Date(), 28);
+    const mine = usage.length
+      ? usage.map((u) => '<button class="row-btn" data-action="open-exercise" data-id="' + esc(u.exerciseId) + '"><b>' + esc(exercise(u.exerciseId).name) + '</b>' +
+          '<span class="muted small"> · son 4 haftada ' + u.sets + ' set</span><span class="chev">›</span></button>').join('')
+      : '<p class="muted small">Bu harekete bağlı bir hareketin yok. Eklerken katalogdan seçersen burada görünür.</p>';
+    return '<header class="top"><button class="icon-btn" data-action="move-back" aria-label="Geri">‹</button>' +
+      '<div class="center"><h2>' + esc(m.name) + '</h2><p class="muted small">' + esc(GROUP_TR[m.group] || m.group) + '</p></div><span class="icon-btn"></span></header>' +
+      '<div class="mm-sticky">' + legend + '</div>' + figs +
+      '<section class="card"><p class="section-label">Çalıştırdığı kaslar</p>' + list +
+      '<p class="muted small mv-note">Sayı, bir setin o kasa kaç set olarak yazıldığı: ana kas 1, yardımcı kas yaklaşık yarım. Dayanak: ' + esc(Muscles.BASIS_TR[m.basis]) + '.</p></section>' +
+      (m.variations ? '<section class="card"><p class="section-label">Varyasyonlar</p><p>' + esc(m.variations) + '</p><p class="muted small">Sadece ekipman farkı; kaslar aynı sayılır.</p></section>' : '') +
+      '<section class="card"><p class="section-label">Senin hareketlerin</p>' + mine + '</section>';
+  }
 
   // ---------- Görünüm sekmesi (v46, kullanıcı isteği): büyük kas haritası ----------
   function renderMuscles() {
@@ -2585,6 +2665,18 @@
       form.querySelector('#mv-suggest').innerHTML = '';
       updateMovementField(form);
     },
+    'open-move': (el) => {
+      ui.mvId = el.dataset.id;
+      ui.mvScroll = window.scrollY;
+      ui.view = 'move';
+      render();
+      window.scrollTo(0, 0);
+    },
+    'move-back': () => {
+      ui.view = 'moves';
+      render();
+      window.scrollTo(0, ui.mvScroll || 0);
+    },
     'mm-kind': (el) => {
       ui.mmKind = el.dataset.k;
       render();
@@ -3066,6 +3158,18 @@
       updateMovementField(ev.target.form);
     }
     if (ev.target.name === 'movementId' && ev.target.form) updateMovementField(ev.target.form);
+    // v55: Hareketler aramasi (render yok)
+    if (ev.target.dataset && ev.target.dataset.mvFilter) {
+      const q = ev.target.value.trim().toLocaleLowerCase('tr');
+      let any = false;
+      document.querySelectorAll('.mv-group').forEach((g) => {
+        let n = 0;
+        g.querySelectorAll('.mv-row').forEach((r) => { const ok = !q || r.dataset.s.includes(q); r.hidden = !ok; if (ok) n++; });
+        g.hidden = !n; if (n) any = true;
+      });
+      const none = document.querySelector('.mv-none');
+      if (none) none.hidden = any;
+    }
     // v39: ağırlık adımı yazılırken önizleme (yalnızca kutunun metni değişir)
     if (ev.target.name === 'weightStep' && ev.target.form) {
       const box = ev.target.form.querySelector('.step-check');
