@@ -7,7 +7,7 @@
   'use strict';
 
   // Her güncellemede artır (index.html'deki ?v= ve sw.js'deki VERSION ile aynı tut).
-  const APP_VERSION = 58;
+  const APP_VERSION = 59;
 
   const L = window.Logic;
   const Store = window.Store;
@@ -139,6 +139,8 @@
       notes: '',
       exercises: (t ? t.items : []).map((it) => ({ exerciseId: L.lastUsedMachine(state.workouts, state.exercises, it.exerciseId), targetSets: it.targetSets || 3, sets: [] })),
       cardio: [],
+      // v59: günün sabit kardiyosu (planlı); kaydedilince w.cardio'ya planId ile girer
+      plannedCardio: t && (t.cardio || []).length ? JSON.parse(JSON.stringify(t.cardio)) : undefined,
     };
     snapshotPlan(w);
     state.workouts.push(w);
@@ -148,7 +150,10 @@
     ui.drafts = {};
     ui.sw = null;
     persist();
-    if (t && t.kind === 'cardio') openSheet({ type: 'cardio' });
+    if (t && t.kind === 'cardio') {
+      const pi = (w.plannedCardio || []).findIndex((p) => !p.warmup);
+      openSheet(pi >= 0 ? { type: 'cardio', plan: pi } : { type: 'cardio' });
+    }
     render();
     window.scrollTo(0, 0);
   }
@@ -840,7 +845,7 @@
   }
 
   function programMapCard(big) {
-    const days = state.templates.filter((t) => t.kind === 'strength');
+    const days = state.templates.filter((t) => (t.kind === 'strength' || (t.items || []).length));
     if (!days.length) return '';
     const total = days.reduce((n, t) => n + perWeekOf(t), 0);
     const rows = days.map((t) => '<div class="plan-freq"><span>' + esc(t.name) + '</span><div class="stepper-row inline">' +
@@ -1032,6 +1037,14 @@
   }
 
   // readonly: Geçmiş detayında (düzenleme modu dışında) dokunulamaz satır
+  // v59: günün sabit kardiyosu, antrenmanda henüz kaydedilmemiş satır (dokununca değerleri hazır panel açılır)
+  function planCardioRow(p, pi) {
+    const extra = cardioSettingsText(p).join(' · ');
+    return '<button class="row-btn plan-row" data-action="plan-cardio" data-p="' + pi + '"><span class="plan-tag">planlı</span> ' +
+      (p.warmup ? '<span class="warm-tag">ısınma</span> ' : '') + '<b>' + esc(cardioName(p.type)) + '</b> ' + p.minutes + ' dk' +
+      (extra ? ' <span class="muted">· ' + esc(extra) + '</span>' : '') + '<span class="plan-go">Kaydet ›</span></button>';
+  }
+
   function cardioRow(c, i, workoutId, readonly) {
     const extra = [c.distanceKm ? L.fmtNum(c.distanceKm) + ' km' : '', kcalText(c)]
       .concat(cardioSettingsText(c)).filter(Boolean).join(' · ');
@@ -1126,6 +1139,7 @@
     'set-log': '−/+ ile ayarla ya da kutuya yazarak gir, sonra Seti kaydet. −/+ adımını hareketin ⋯ menüsü → Ayarlar\'dan değiştirebilirsin.',
     target: '🎯 Bugünkü hedefin: geçen seferinden biraz fazlası. Değerler buna göre hazır gelir; yapamazsan değiştirip kaydet.',
     warmup: 'Isınma setini "Isınma" ile işaretle; ilerleme ve rekor hesabına girmez. Önerilen ağırlık ve tekrarı ⚙︎ Ayarlar → Isınma seti\'nden değiştirebilirsin.',
+    'plan-cardio': 'Sabit kardiyo: bu gün her açıldığında makine, süre ve ayarlar hazır gelir. Antrenmanda "planlı" satıra dokunup kalorini girer, kaydedersin.',
     rest: 'Set kaydedince dinlenme sayacı kendiliğinden başlar, süre dolunca ses ve titreşimle haber verir. −15/+15 ile ayarla; süreyi, sesi ya da sayacı tamamen kapatmayı ⚙︎ Ayarlar → Dinlenme sayacı\'ndan seçersin.',
     'add-exercise': 'Hareket eklerken bu güne kalıcı eklemek isteyip istemediğin sorulur. Çıkardığın ya da taşıdığın hareketler sadece bu antrenmana aittir.',
     cardio: 'Makinedeki kaloriyi girersen haftalık kalori özetin doğru olur. Göremediysen "Kaloriyi tahmin et".',
@@ -1500,7 +1514,7 @@
     const seg = (k, n) => '<button class="seg' + (kind === k ? ' on' : '') + '" data-action="mm-kind" data-k="' + k + '">' + n + '</button>';
     let body;
     if (kind === 'plan') {
-      body = state.templates.some((t) => t.kind === 'strength') ? programMapCard(true)
+      body = state.templates.some((t) => (t.kind === 'strength' || (t.items || []).length)) ? programMapCard(true)
         : '<p class="muted empty">Henüz güç günün yok. Ayarlar\'dan bir gün oluştur.</p>';
     } else {
       const range = L.periodRange('month', now, 0);
@@ -1642,8 +1656,11 @@
       main = '<p class="section-label">Antrenmana başla</p><div class="template-list">' +
         state.templates.map((t) => {
           const last = lastDoneDate(t.id);
-          const sub = t.kind === 'cardio' ? 'Sadece kardiyo kaydı'
-            : t.items.length + ' hareket' + (last ? ' · son: ' + fmtDate(last) : '');
+          // v59: kardiyo gününde sabit kardiyo ve hareketler; güç gününde sabit kardiyo varsa o da
+          const plan = (t.cardio || []).filter((p) => !p.warmup).map((p) => cardioName(p.type) + ' ' + p.minutes + ' dk').join(', ');
+          const sub = t.kind === 'cardio'
+            ? ([plan || 'Kardiyo'].concat(t.items.length ? [t.items.length + ' hareket'] : []).join(' · ') || 'Sadece kardiyo kaydı') + (last ? ' · son: ' + fmtDate(last) : '')
+            : t.items.length + ' hareket' + (plan ? ' · ' + plan : '') + (last ? ' · son: ' + fmtDate(last) : '');
           return '<button class="big-card" data-action="start" data-id="' + esc(t.id) + '">' +
             '<span class="big-title">' + esc(t.name) + '</span>' +
             '<span class="muted">' + esc(sub) + '</span></button>';
@@ -1711,7 +1728,11 @@
     // Isınma yürüyüşü (v27): güç gününde en üstte; set kaydedilmeden önce tek dokunuşla eklenir
     const tpl = template(w.templateId);
     const strengthDay = !(tpl && tpl.kind === 'cardio') || w.exercises.length > 0;
-    const warmRows = w.cardio.map((c, i) => (c.warmup ? cardioRow(c, i, null) : '')).join('');
+    // v59: planlı (sabit) kardiyo, henüz kaydedilmediyse dokunulacak satır olarak
+    const planRows = (warmFlag) => (editing ? [] : (w.plannedCardio || [])).map((p, pi) =>
+      (!!p.warmup === warmFlag && !w.cardio.some((c) => c.planId === p.id)) ? planCardioRow(p, pi) : '').join('');
+    const warmPlan = planRows(true);
+    const warmRows = w.cardio.map((c, i) => (c.warmup ? cardioRow(c, i, null) : '')).join('') + warmPlan;
     const warmTop = warmRows
       ? '<section class="cardio-section warmup-section"><p class="section-label">Isınma</p>' + warmRows + '</section>'
       : strengthDay && !editing && !totalSets
@@ -1722,7 +1743,7 @@
 
     const cards = w.exercises.map((ex, i) => renderExerciseCard(w, ex, i, i === fi)).join('');
 
-    const cardio = w.cardio.map((c, i) => (c.warmup ? '' : cardioRow(c, i, null))).join('');
+    const cardio = w.cardio.map((c, i) => (c.warmup ? '' : cardioRow(c, i, null))).join('') + planRows(false);
 
     return '<header class="top sticky">' +
       '<button class="icon-btn" data-action="' + (editing ? 'edit-exit' : 'go-home') + '" aria-label="' + (editing ? 'Düzenlemeden çık' : 'Ana sayfa') + '">‹</button>' +
@@ -1931,6 +1952,66 @@
       '</div></div>';
   }
 
+  // ---------- İlerleme durdu uyarısı (v59, kullanıcı isteği) ----------
+  // Bitiş ekranında kırmızı büyük kart: hareket son 3 antrenmanda (aynı makine) önceki en iyisini geçemediyse.
+  // Öneri araştırmaya dayanır (docs/ilerleme-durmasi-arastirma.md): kasın haftalık seti yüksekse önce 1 set azalt,
+  // değilse hareketi değiştir ya da 1 set ekle. "1 set azalt" günün planını kalıcı değiştirir; "Tamam" ya da azaltma
+  // sonrası aynı hareket için yeniden 3 antrenman beklenir (exercise.stallAckAt).
+  function stallItems(w) {
+    const out = [];
+    w.exercises.forEach((ex, i) => {
+      const e = exercise(ex.exerciseId);
+      if (!e || !ex.sets.some((s) => !s.isWarmup)) return;
+      const info = L.stallInfo(state.workouts, ex.exerciseId, e.type, e.stallAckAt);
+      if (!info) return;
+      const m = L.movementOf(state.exercises, ex.exerciseId, Muscles);
+      const mains = m ? L.movementTiers(m).filter((x) => x.tier === 3).map((x) => x.region) : [];
+      // Son 4 haftanın haftalık ortalama seti (ana kaslar)
+      const since = new Date(new Date(w.endedAt).getTime() - 28 * 864e5);
+      const recent = state.workouts.filter((x) => x.endedAt && new Date(x.startedAt) >= since);
+      const vol = L.muscleVolume(recent, state.exercises, Muscles).byRegion;
+      const weekly = {};
+      mains.forEach((r) => { weekly[r] = (vol[r] || 0) / 4; });
+      const adv = L.stallAdvice(weekly);
+      const alts = m ? Muscles.MOVEMENTS.filter((x) => x.id !== m.id &&
+        L.movementTiers(x).some((y) => y.tier === 3 && mains.includes(y.region))).slice(0, 4) : [];
+      out.push({ i, e, info, mains, weekly, adv, alts, day: dayItemFor(w, ex) });
+    });
+    return out;
+  }
+  function stallCard(w) {
+    const items = stallItems(w);
+    if (!items.length) return '';
+    const regionTr = (r) => (Muscles.REGIONS.find((x) => x.id === r) || {}).tr || r;
+    const rows = items.map((s) => {
+      const fmt = (x) => L.formatSet(s.e.type, x);
+      const hist = s.info.sessions.map((x) => fmt(L.bestSet(s.e.type, x.sets))).join(' · ');
+      const bestTxt = s.e.type === 'bodyweight' ? s.info.best[0] + ' tekrar' : s.e.type === 'timed' ? L.fmtDuration(s.info.best[0])
+        : L.fmtNum(s.info.best[0]) + '×' + s.info.best[1];
+      const muscles = s.mains.map((r) => regionTr(r) + ' ~' + L.fmtNum(Math.round(s.weekly[r] * 10) / 10) + ' set/hafta').join(', ');
+      const n = s.day ? (s.day.it.targetSets || 3) : null;
+      const reduce = s.day && n > 1
+        ? '<button class="stall-btn main" data-action="stall-sets" data-d="-1" data-ex="' + s.i + '">1 set azalt · ' + esc(s.day.t.name) + ' gününde ' + n + ' → ' + (n - 1) + '</button>' : '';
+      const add = s.day && n < L.PLANNED_SETS_MAX
+        ? '<button class="stall-btn alt" data-action="stall-sets" data-d="1" data-ex="' + s.i + '">1 set ekle · ' + esc(s.day.t.name) + ' gününde ' + n + ' → ' + (n + 1) + '</button>' : '';
+      const swap = s.alts.length
+        ? '<p class="small stall-sub">Benzer hareketler:</p><div class="chips-row wrap">' + s.alts.map((a) =>
+          '<button class="chip-tab" data-action="open-move" data-id="' + esc(a.id) + '">' + esc(a.name) + '</button>').join('') + '</div>' : '';
+      const advice = s.adv.first === 'reduce'
+        ? '<p class="small">Bu kasa haftada yüksek set yapıyorsun; bu sayıda her yeni setin getirisi azalır. <b>1 set azaltmak</b> ya da bir hafta setleri yarıya indirmek kazanımı kaybettirmez.</p>'
+        : '<p class="small">Bu kasın haftalık seti yüksek değil. <b>Hareketi benzer bir hareketle değiştirmeyi</b> ya da 1 set eklemeyi dene; değişikliği birkaç hafta koru.</p>';
+      return '<div class="stall-item"><p class="stall-name">' + esc(exName(s.e.id)) + '</p>' +
+        '<p class="small">Son ' + s.info.n + ' antrenman: <b>' + esc(hist) + '</b> · en iyin ' + esc(bestTxt) +
+        ' (' + esc(L.dateTr(s.info.bestAt, { noYear: true })) + ')</p>' +
+        (muscles ? '<p class="muted small">' + esc(muscles) + '</p>' : '') + advice +
+        (s.adv.first === 'reduce' ? '<div class="stall-actions">' + reduce + '</div>' + swap : swap + '<div class="stall-actions">' + add + '</div>') +
+        '<button class="text-btn stall-ok" data-action="stall-ack" data-ex="' + s.i + '">Tamam, böyle devam</button></div>';
+    }).join('');
+    return '<section class="stall-card" role="alert"><p class="stall-title">⚠︎ İlerleme durdu' + (items.length > 1 ? ' · ' + items.length + ' hareket' : '') + '</p>' +
+      '<p class="small">Son 3 antrenmanda ağırlık ya da tekrar artmadı. Uyku, beslenme ve stres de etkiler; önce bunları düşün.</p>' +
+      rows + '</section>';
+  }
+
   function renderSummary() {
     const w = state.workouts.find((x) => x.id === ui.summaryWorkoutId);
     if (!w) { ui.view = 'home'; return renderHome(); }
@@ -1967,6 +2048,7 @@
       (cardioMin ? ' · ' + cardioMin + ' dk kardiyo' : '') + '</p></div></header>' + kcalLine(w) +
       (w.cardio.length ? '<section class="card"><p class="section-label">Kardiyo</p>' +
         w.cardio.map((c, i) => cardioRow(c, i, w.id)).join('') + cardioTotalLine(w.cardio) + '</section>' : '') +
+      stallCard(w) +
       (prCount ? '<div class="highlight"><p class="pr-line">🏆 Bugün ' + prCount + ' kişisel rekor kırdın</p><ul class="pr-list">' + prList.join('') + '</ul></div>' : '') +
       (ups ? '<p class="highlight">Geçen seferden daha iyi: <b>' + upNames.map(esc).join(', ') + '</b></p>' : '') +
       (rows ? '<section class="card"><p class="section-label">En iyi setler</p>' + rows + '</section>' : '') +
@@ -1976,7 +2058,8 @@
   function renderSettings() {
     const last = state.settings.lastBackupAt;
     // Günlerin kalıcı hareket listeleri (Push, Pull): sıra değiştir, çıkar, ekle
-    const days = state.templates.filter((t) => t.kind === 'strength');
+    // v59: kardiyo günleri de listede (hareket ve sabit kardiyo eklenebilir)
+    const days = state.templates;
     const inDay = new Set(days.flatMap((t) => t.items.map((i) => i.exerciseId)));
     const daySections = days.map((t) => {
       const rows = t.items.map((it, idx) => {
@@ -1993,10 +2076,22 @@
           '<button class="mini remove" data-action="tpl-remove" data-t="' + esc(t.id) + '" data-i="' + idx + '" aria-label="Günden çıkar">✕</button>' +
           '</div>';
       }).join('');
-      return '<section class="card"><div class="week-head"><p class="section-label">' + esc(t.name) + ' günü</p>' +
+      const planRows = (t.cardio || []).map((p, pi) => {
+        const extra = cardioSettingsText(p).join(' · ');
+        return '<button class="row-btn" data-action="plan-cardio-edit" data-t="' + esc(t.id) + '" data-pi="' + pi + '">' +
+          (p.warmup ? '<span class="warm-tag">ısınma</span> ' : '') + '<b>' + esc(cardioName(p.type)) + '</b> ' + p.minutes + ' dk' +
+          (extra ? ' <span class="muted">· ' + esc(extra) + '</span>' : '') + '</button>';
+      }).join('');
+      const cardioDay = t.kind === 'cardio';
+      const suffix = cardioDay ? (/kardiyo/i.test(t.name) ? '' : ' · kardiyo günü') : ' günü';
+      return '<section class="card"><div class="week-head"><p class="section-label">' + esc(t.name) + suffix + '</p>' +
         '<button class="link-btn" data-action="day-edit" data-t="' + esc(t.id) + '">Düzenle</button></div>' +
-        (rows || '<p class="muted small">Bu günde hareket yok.</p>') +
-        '<button class="ghost-btn" data-action="tpl-add" data-t="' + esc(t.id) + '">+ ' + esc(t.name) + ' gününe hareket ekle</button></section>';
+        (rows || (cardioDay ? '' : '<p class="muted small">Bu günde hareket yok.</p>')) +
+        '<button class="ghost-btn" data-action="tpl-add" data-t="' + esc(t.id) + '">+ ' + esc(t.name) + ' gününe hareket ekle</button>' +
+        '<p class="small wac-label">Sabit kardiyo</p>' + (planRows || '<p class="muted small">' + (cardioDay
+          ? 'Ekle: bu gün açılınca makine, süre ve ayarlar hazır gelir.'
+          : 'Ör. sondaki 20 dk koşu bandı ya da başta ısınma yürüyüşü; gün açılınca hazır gelir.') + '</p>') +
+        '<button class="ghost-btn" data-action="plan-cardio-add" data-t="' + esc(t.id) + '">+ Sabit kardiyo ekle</button></section>';
     }).join('');
     const others = Object.values(state.exercises).filter((e) => !e.archived && !e.groupOf && !inDay.has(e.id))
       .sort((a, b) => a.name.localeCompare(b.name, 'tr'))
@@ -2060,7 +2155,7 @@
 
   // Ayarlar → Set düzeni → "Tüm hareketlerin set sayısı" (v39, kullanıcı isteği: 2 setlik düzene tek dokunuşla geçiş)
   function allSetsRow() {
-    const items = state.templates.filter((t) => t.kind === 'strength').flatMap((t) => t.items);
+    const items = state.templates.filter((t) => (t.items || []).length).flatMap((t) => t.items);
     if (!items.length) return '';
     const same = items.every((it) => (it.targetSets || 3) === (items[0].targetSets || 3)) ? (items[0].targetSets || 3) : null;
     return '<div class="all-sets"><p class="small"><b>Tüm hareketlerin set sayısı</b></p>' +
@@ -2230,7 +2325,7 @@
     const rr = L.repRange(e);
     const types = [['weighted', 'Ağırlık × tekrar'], ['bodyweight', 'Vücut ağırlığı'], ['timed', 'Süre']];
     // Yeni harekette hangi güne (Push / Pull) ekleneceği seçilir
-    const days = state.templates.filter((t) => t.kind === 'strength');
+    const days = state.templates.filter((t) => true);
     const dayField = s.id ? '' : s.addToWorkout
       ? '<p class="muted small sheet-hint">Oluşturunca bu güne kalıcı eklemek isteyip istemediğin sorulur.</p>' :
       '<div class="field">Hangi gün?<div class="chips">' + days.map((t) =>
@@ -2347,16 +2442,21 @@
   }
 
   function sheetCardio(s) {
-    const w = sheetWorkout();
-    const existing = s.i !== undefined ? w.cardio[s.i] : null;
+    // v59 sabit kardiyo: s.planFor = gün id'si (Ayarlar'da günün sabit kardiyosu; s.pi düzenlenen), s.plan = antrenmandaki
+    // planlı kardiyonun sırası (değerler plandan gelir, kaydedince antrenmana planId ile girer)
+    const planDay = s.planFor ? template(s.planFor) : null;
+    const w = planDay ? null : sheetWorkout();
+    const fromPlan = !planDay && s.plan !== undefined ? (w.plannedCardio || [])[s.plan] : null;
+    const existing = planDay ? (s.pi !== undefined ? (planDay.cardio || [])[s.pi] : null)
+      : s.i !== undefined ? w.cardio[s.i] : fromPlan;
     // Isınma yürüyüşü (v27): makine, süre ve ayarlar normal kardiyodan ayrı hatırlanır (yürüyüş hızı ≠ koşu hızı)
     const warm = existing ? !!existing.warmup : !!s.warmup;
     const lw = state.settings.lastWarmup || {};
     // v36 (kullanıcı isteği): normal kardiyo aynı tür günden gelir — kardiyo gününde bir önceki kardiyo günü,
     // güç gününde bir önceki güç gününün sonundaki kardiyo. O türde kayıt yoksa en son girilen değerler.
     const sameKind = (x) => isCardioDay(x) === isCardioDay(w);
-    const ctxLast = warm ? null : L.lastCardioSession(state.workouts, w.id, w.startedAt, false, sameKind);
-    const ctxByType = warm ? {} : L.lastCardioByType(state.workouts, w.id, w.startedAt, false, sameKind);
+    const ctxLast = warm || !w ? null : L.lastCardioSession(state.workouts, w.id, w.startedAt, false, sameKind);
+    const ctxByType = warm || !w ? {} : L.lastCardioByType(state.workouts, w.id, w.startedAt, false, sameKind);
     const ctxFirst = ctxLast ? ctxLast.cardio[0] : null;
     const lastType = existing ? existing.type : warm ? (lw.type || 'treadmill') : ctxFirst ? ctxFirst.type : (state.settings.lastCardioType || 'treadmill');
     const minutes = existing ? existing.minutes : warm ? (lw.minutes || 10) : ctxFirst ? ctxFirst.minutes : (state.settings.lastCardioMinutes || 20);
@@ -2378,15 +2478,30 @@
     }).join('');
     const legacy = existing && existing.difficulty > 0 && !(existing.settings && existing.settings.level > 0)
       ? '<p class="muted small">Eski kayıt: zorluk ' + existing.difficulty + '/10</p>' : '';
-    const last = warm ? L.lastCardioSession(state.workouts, w.id, w.startedAt, true) : (ctxLast || L.lastCardioSession(state.workouts, w.id, w.startedAt, false));
-    const lastBox = last
+    const last = !w ? null : warm ? L.lastCardioSession(state.workouts, w.id, w.startedAt, true) : (ctxLast || L.lastCardioSession(state.workouts, w.id, w.startedAt, false));
+    const lastBox = last && !fromPlan
       ? '<div class="last-cardio"><p class="muted small">' + (warm ? 'Geçen ısınma' : 'Geçen kardiyo') + ' · ' + esc(L.dateTr(last.startedAt, { noYear: true })) + '</p>' +
         last.cardio.map((c) => '<p class="small"><b>' + esc(cardioName(c.type)) + '</b> ' + c.minutes + ' dk' +
           [kcalText(c)].concat(cardioSettingsText(c)).filter(Boolean).map((x) => ' · ' + esc(x)).join('') + '</p>').join('') + '</div>'
       : '';
     const estimated = !!(existing && existing.caloriesEstimated);
+    const title = planDay ? (existing ? 'Sabit kardiyoyu düzenle' : 'Sabit kardiyo ekle') + ' · ' + esc(planDay.name)
+      : fromPlan ? (warm ? 'Isınma yürüyüşü' : 'Kardiyo') + ' <span class="plan-tag">planlı</span>'
+      : warm ? (existing ? 'Isınmayı düzenle' : 'Isınma yürüyüşü') : existing ? 'Kardiyoyu düzenle' : 'Kardiyo ekle';
+    const extras = planDay ? '<p class="muted small cf-hint">Bu gün her açıldığında bu kardiyo hazır gelir; dokunup kalorini girer, kaydedersin.</p>'
+      : '<p class="muted small cf-hint">Makine ayarları, mesafe ve kalori isteğe bağlı; boş bırakabilirsin.</p>' +
+      '<div class="two-col">' +
+      '<label class="field">Mesafe (km)<input name="distanceKm" inputmode="decimal" placeholder="isteğe bağlı" value="' + (existing && existing.distanceKm && !fromPlan ? esc(L.fmtNum(existing.distanceKm)) : '') + '"></label>' +
+      '<label class="field">Kalori (kcal)<input name="calories" inputmode="numeric" placeholder="makinedeki" value="' + (existing && existing.calories && !fromPlan ? esc(existing.calories) : '') + '"></label>' +
+      '</div>' +
+      '<input type="hidden" name="caloriesEstimated" value="' + (estimated ? '1' : '') + '">' +
+      '<div class="kcal-est"><button type="button" class="mini-btn" data-action="cardio-estimate">Kaloriyi tahmin et</button>' +
+      '<span class="muted small" id="kcal-est-note">' + (estimated ? 'Bu değer tahmini. Makinedeki değeri yazarsan o kullanılır.' : 'Makineden göremediysen geçmiş kayıtlarına göre tahmin edilir.') + '</span></div>';
+    const delBtn = planDay ? (existing ? '<button type="button" class="ghost-btn danger" data-action="plan-cardio-delete">Kaldır</button>' : '<button type="button" class="ghost-btn" data-action="close-sheet">Vazgeç</button>')
+      : existing && !fromPlan ? '<button type="button" class="ghost-btn danger" data-action="delete-cardio">Sil</button>'
+      : '<button type="button" class="ghost-btn" data-action="close-sheet">Vazgeç</button>';
     return '<form data-form="cardio">' +
-      '<h3>' + (warm ? (existing ? 'Isınmayı düzenle' : 'Isınma yürüyüşü') : existing ? 'Kardiyoyu düzenle' : 'Kardiyo ekle') + '</h3>' + tip('cardio', 'cardio-memory') + lastBox +
+      '<h3>' + title + '</h3>' + (planDay ? tip('plan-cardio') : fromPlan ? '' : tip('cardio', 'cardio-memory')) + lastBox +
       '<div class="field">Makine<div class="chips">' + Seed.CARDIO_TYPES.map((c) =>
         '<label class="chip-radio"><input type="radio" name="type" value="' + c.id + '"' + (c.id === lastType ? ' checked' : '') + '><span>' + esc(c.name) + '</span></label>').join('') +
       '</div></div>' +
@@ -2395,17 +2510,9 @@
       '<input class="step-input" name="minutes" inputmode="numeric" value="' + esc(minutes) + '">' +
       '<button type="button" class="step" data-action="minutes-step" data-dir="5">+</button></div></div>' +
       groups + legacy +
-      '<label class="check-field"><input type="checkbox" name="warmup"' + (warm ? ' checked' : '') + '> Isınma yürüyüşü <span class="muted small">(Özet\'te ayrı görünür)</span></label>' +
-      '<p class="muted small cf-hint">Makine ayarları, mesafe ve kalori isteğe bağlı; boş bırakabilirsin.</p>' +
-      '<div class="two-col">' +
-      '<label class="field">Mesafe (km)<input name="distanceKm" inputmode="decimal" placeholder="isteğe bağlı" value="' + (existing && existing.distanceKm ? esc(L.fmtNum(existing.distanceKm)) : '') + '"></label>' +
-      '<label class="field">Kalori (kcal)<input name="calories" inputmode="numeric" placeholder="makinedeki" value="' + (existing && existing.calories ? esc(existing.calories) : '') + '"></label>' +
-      '</div>' +
-      '<input type="hidden" name="caloriesEstimated" value="' + (estimated ? '1' : '') + '">' +
-      '<div class="kcal-est"><button type="button" class="mini-btn" data-action="cardio-estimate">Kaloriyi tahmin et</button>' +
-      '<span class="muted small" id="kcal-est-note">' + (estimated ? 'Bu değer tahmini. Makinedeki değeri yazarsan o kullanılır.' : 'Makineden göremediysen geçmiş kayıtlarına göre tahmin edilir.') + '</span></div>' +
-      '<div class="sheet-actions">' + (existing ? '<button type="button" class="ghost-btn danger" data-action="delete-cardio">Sil</button>'
-        : '<button type="button" class="ghost-btn" data-action="close-sheet">Vazgeç</button>') +
+      '<label class="check-field"><input type="checkbox" name="warmup"' + (warm ? ' checked' : '') + '> Isınma yürüyüşü <span class="muted small">(' + (planDay ? 'antrenmanın başında gelir' : 'Özet\'te ayrı görünür') + ')</span></label>' +
+      extras +
+      '<div class="sheet-actions">' + delBtn +
       '<button type="submit" class="primary">Kaydet</button></div></form>';
   }
 
@@ -2450,7 +2557,7 @@
       .sort((a, b) => a.name.localeCompare(b.name, 'tr'))
       .map((e) => '<button class="row-btn" data-action="pick-exercise" data-id="' + esc(e.id) + '">' + esc(e.name) + '</button>').join('');
     return '<h3>Hareket ekle</h3>' +
-      '<p class="muted small sheet-hint">Son yaptığın setlerle gelir. ' + (t && t.kind === 'strength' && !w.editingEndedAt ? 'Bu güne kalıcı eklemek isteyip istemediğin sorulur.' : 'Sadece bu antrenmana eklenir.') + '</p>' +
+      '<p class="muted small sheet-hint">Son yaptığın setlerle gelir. ' + (t && !w.editingEndedAt ? 'Bu güne kalıcı eklemek isteyip istemediğin sorulur.' : 'Sadece bu antrenmana eklenir.') + '</p>' +
       (pastRows ? '<p class="section-label">Daha önce ' + esc(t.name) + ' gününde yaptıkların</p>' + pastRows + (list ? '<p class="section-label">Diğer hareketler</p>' : '') : '') +
       (list || (pastRows ? '' : '<p class="muted">Tüm hareketler zaten bu antrenmanda.</p>')) +
       '<button class="ghost-btn" data-action="new-exercise">+ Yeni hareket oluştur</button>' +
@@ -2463,7 +2570,10 @@
     return '<form data-form="day">' +
       '<h3>' + (t ? esc(t.name) + ' gününü düzenle' : 'Yeni gün') + '</h3>' +
       '<label class="field">Gün adı<input name="name" value="' + esc(t ? t.name : '') + '" placeholder="ör. Legs, Upper, Full body" autocomplete="off"></label>' +
-      (t ? '' : '<p class="muted small sheet-hint">Gün ana ekranda, Geçmiş ve Özet sekmelerinde görünür. Hareketlerini oluşturduktan sonra ekleyebilirsin.</p>') +
+      (t ? '' : '<div class="field">Gün türü<div class="chips">' +
+        '<label class="chip-radio"><input type="radio" name="kind" value="strength" checked><span>Ağırlık günü</span></label>' +
+        '<label class="chip-radio"><input type="radio" name="kind" value="cardio"><span>Kardiyo günü</span></label></div></div>' +
+        '<p class="muted small sheet-hint">İkisine de hem hareket hem sabit kardiyo ekleyebilirsin. Kardiyo günü açılınca önce kardiyo paneli gelir.</p>') +
       '<div class="sheet-actions">' +
       (t ? '<button type="button" class="ghost-btn danger" data-action="day-delete">Günü sil</button>'
         : '<button type="button" class="ghost-btn" data-action="close-sheet">Vazgeç</button>') +
@@ -2540,7 +2650,7 @@
   // Antrenmanın günü ve hareketin o gündeki kaydı (makineler ana harekete göre eşlenir)
   function dayItemFor(w, ex) {
     const t = template(w.templateId);
-    if (!t || t.kind !== 'strength') return null;
+    if (!t || !(t.items || []).length) return null;
     const p = L.machinePrimary(state.exercises, ex.exerciseId);
     const it = t.items.find((x) => L.machinePrimary(state.exercises, x.exerciseId) === p);
     return it ? { t, it } : null;
@@ -2762,7 +2872,31 @@
       form.querySelector('#mv-suggest').innerHTML = '';
       updateMovementField(form);
     },
+    'stall-sets': (el) => {
+      const w = state.workouts.find((x) => x.id === ui.summaryWorkoutId);
+      const ex = w && w.exercises[Number(el.dataset.ex)];
+      const day = ex && dayItemFor(w, ex);
+      if (!day) return;
+      const n = day.it.targetSets || 3;
+      const m = Math.min(L.PLANNED_SETS_MAX, Math.max(1, n + Number(el.dataset.d)));
+      if (m === n) return;
+      day.it.targetSets = m;
+      const e = exercise(ex.exerciseId);
+      e.stallAckAt = w.endedAt;
+      persist();
+      toast(day.t.name + ' gününde ' + exName(e.id) + ' artık ' + m + ' set');
+      render();
+    },
+    'stall-ack': (el) => {
+      const w = state.workouts.find((x) => x.id === ui.summaryWorkoutId);
+      const ex = w && w.exercises[Number(el.dataset.ex)];
+      if (!ex) return;
+      exercise(ex.exerciseId).stallAckAt = w.endedAt;
+      persist();
+      render();
+    },
     'open-move': (el) => {
+      ui.mvBack = ui.view === 'summary' ? 'summary' : 'moves';
       ui.mvId = el.dataset.id;
       ui.mvScroll = window.scrollY;
       ui.view = 'move';
@@ -2770,7 +2904,8 @@
       window.scrollTo(0, 0);
     },
     'move-back': () => {
-      ui.view = 'moves';
+      ui.view = ui.mvBack === 'summary' && state.workouts.some((x) => x.id === ui.summaryWorkoutId) ? 'summary' : 'moves';
+      ui.mvBack = null;
       render();
       window.scrollTo(0, ui.mvScroll || 0);
     },
@@ -2858,7 +2993,7 @@
       render();
       // v34: iki hareket de günün listesindeyse sıra güne de kaydedilebilir (düzenleme modunda sorulmaz)
       const t = template(w.templateId);
-      if (!t || t.kind !== 'strength' || w.editingEndedAt) return;
+      if (!t ||  w.editingEndedAt) return;
       const inDay = (x) => t.items.some((it) => L.machinePrimary(state.exercises, it.exerciseId) === L.machinePrimary(state.exercises, x.exerciseId));
       if (!inDay(w.exercises[i]) || !inDay(w.exercises[j])) { toast('Sadece bu antrenmanda taşındı'); return; }
       const res = await ask({ title: t.name + ' gününde de bu sırayla kalsın mı?',
@@ -2894,7 +3029,7 @@
       // v33: hareket bu günün listesindeyse "günden de kalıcı çıkar" seçeneği (düzenleme modunda yok)
       const t = template(w.templateId);
       const primary = L.machinePrimary(state.exercises, ex.exerciseId);
-      const inDay = t && t.kind === 'strength' && !w.editingEndedAt ? t.items.findIndex((it) => L.machinePrimary(state.exercises, it.exerciseId) === primary) : -1;
+      const inDay = t && !w.editingEndedAt ? t.items.findIndex((it) => L.machinePrimary(state.exercises, it.exerciseId) === primary) : -1;
       const others = w.exercises.some((x, xi) => xi !== i && L.machinePrimary(state.exercises, x.exerciseId) === primary);
       let fromDay = false;
       if (inDay >= 0 && !others) {
@@ -3001,6 +3136,17 @@
       toast('Drop silindi');
     },
     'edit-cardio': (el) => openSheet({ type: 'cardio', i: Number(el.dataset.i), workoutId: el.dataset.w || null }),
+    'plan-cardio': (el) => openSheet({ type: 'cardio', plan: Number(el.dataset.p) }),
+    'plan-cardio-add': (el) => openSheet({ type: 'cardio', planFor: el.dataset.t }),
+    'plan-cardio-edit': (el) => openSheet({ type: 'cardio', planFor: el.dataset.t, pi: Number(el.dataset.pi) }),
+    'plan-cardio-delete': () => {
+      const day = template(ui.sheet.planFor);
+      day.cardio.splice(ui.sheet.pi, 1);
+      if (!day.cardio.length) delete day.cardio;
+      persist();
+      closeSheet();
+      render();
+    },
     'delete-cardio': () => {
       sheetWorkout().cardio.splice(ui.sheet.i, 1);
       persist();
@@ -3096,7 +3242,7 @@
     },
     'all-sets': async (el) => {
       const n = Number(el.dataset.n);
-      const days = state.templates.filter((t) => t.kind === 'strength');
+      const days = state.templates.filter((t) => (t.items || []).length);
       const count = days.reduce((t, d) => t + d.items.length, 0);
       const ok = await ask({ title: 'Tüm hareketler ' + n + ' set olsun mu?',
         message: days.map((d) => d.name).join(', ') + ' günlerindeki ' + count + ' hareketin planlanan set sayısı ' + n + ' olur. Devam eden antrenman değişmez.',
@@ -3214,7 +3360,7 @@
     const lastWork = prev ? prev.sets.filter((x) => !x.isWarmup).length : 0;
     const targetSets = Math.min(Math.max(lastWork || 3, 1), 10);
     const t = template(w.templateId);
-    const canKeep = t && t.kind === 'strength' && !w.editingEndedAt && !t.items.some((it) => L.machinePrimary(state.exercises, it.exerciseId) === primary);
+    const canKeep = t && !w.editingEndedAt && !t.items.some((it) => L.machinePrimary(state.exercises, it.exerciseId) === primary);
     closeSheet();
     let keep = false;
     if (canKeep) {
@@ -3459,9 +3605,10 @@
         toast('Kaydedildi');
       } else {
         // Yeni güç günü, "Sadece kardiyo"nun önüne eklenir
-        const t = { id: Store.uid('t'), name, kind: 'strength', items: [] };
+        const kindSel = f.get('kind') === 'cardio' ? 'cardio' : 'strength';
+        const t = { id: Store.uid('t'), name, kind: kindSel, items: [] };
         const ci = state.templates.findIndex((x) => x.kind === 'cardio');
-        if (ci === -1) state.templates.push(t); else state.templates.splice(ci, 0, t);
+        if (kindSel === 'cardio' || ci === -1) state.templates.push(t); else state.templates.splice(ci, 0, t);
         toast(name + ' günü eklendi, şimdi hareket ekleyebilirsin');
         ui.view = 'settings';   // ana ekrandan eklendiyse hareket eklemek için Ayarlar'a geç
       }
@@ -3530,6 +3677,18 @@
   async function saveCardio(f) {
     const minutes = parseInt(f.get('minutes'), 10);
     if (!(minutes > 0)) { toast('Süre girmelisin'); return; }
+    if (ui.sheet.planFor) {   // v59: günün sabit kardiyosu
+      const day = template(ui.sheet.planFor);
+      const base = cardioFormEntry(f);
+      const item = { id: Store.uid('pc'), type: base.type, minutes, settings: base.settings, warmup: f.get('warmup') === 'on' ? true : undefined };
+      day.cardio = day.cardio || [];
+      if (ui.sheet.pi !== undefined) { item.id = day.cardio[ui.sheet.pi].id; day.cardio[ui.sheet.pi] = item; } else day.cardio.push(item);
+      persist();
+      closeSheet();
+      render();
+      toast(day.name + ' gününe sabit kardiyo kaydedildi');
+      return;
+    }
     const w = sheetWorkout();
     const base = cardioFormEntry(f);
     let kcal = parseInt(f.get('calories'), 10);
@@ -3560,10 +3719,12 @@
       avgHr: null,
       warmup: f.get('warmup') === 'on' ? true : undefined,
     };
+    if (ui.sheet.plan !== undefined && w.plannedCardio && w.plannedCardio[ui.sheet.plan]) entry.planId = w.plannedCardio[ui.sheet.plan].id;
     if (ui.sheet.i !== undefined) {
       const old = w.cardio[ui.sheet.i];
       entry.id = old.id;
       if (old.difficulty) entry.difficulty = old.difficulty; // eski kayıttaki değer kaybolmasın
+      if (old.planId) entry.planId = old.planId;
       w.cardio[ui.sheet.i] = entry;
     } else {
       w.cardio.push(entry);

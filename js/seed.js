@@ -152,6 +152,7 @@
   // Sürüm notları (v21): yeni sürüm gelince açılışta bir kez gösterilir (settings.lastSeenVersion).
   // Kullanıcıya dönük, kısa; en yeni üstte. Yeni sürümde buraya bir satır ekle.
   const CHANGELOG = [
+    { v: 59, items: ['Sabit kardiyo: Ayarlar\'da her güne makine, süre ve ayarlarıyla kardiyo eklenir; gün açılınca "planlı" satır hazır gelir, dokunup kaydedersin.', 'Kardiyo günü: yeni gün eklerken Ağırlık / Kardiyo seç; kardiyo gününe hareket (ör. karın) da eklenir.', 'İlerleme durdu uyarısı: bir hareket 3 antrenman üst üste ilerlemezse bitişte kırmızı uyarı ve öneri (1 set azalt / ekle, benzer hareketler).'] },
     { v: 58, items: ['Hareketler\'e muscle-up eklendi: kanat ana kas; triceps, göğüs ve ön omuz yardımcı. Pazu pull-up\'tan az sayılır, çünkü kipping\'li muscle-up\'ta pazu daha az çalışıyor (EMG çalışması).', 'Görünüm sekmesinin adı artık Kas haritası.'] },
     { v: 57, items: ['Dinlenme sayacı: set kaydedince kendiliğinden başlar, süre dolunca ses ve titreşimle haber verir. −15/+15 ile ayarla. İstemezsen Ayarlar → Dinlenme sayacı → Kapalı; süre ve ses de oradan.'] },
     { v: 56, items: ['Kas payları makalelerin tam metinleriyle yeniden kontrol edildi: leg press ve squat kalçayı daha çok, seated calf raise baldırın üst kasını daha az sayıyor; row ve pulldown pazuya daha çok katkı veriyor.'] },

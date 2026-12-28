@@ -947,6 +947,55 @@
   }
 
   // Bu harekete bağlı (ana) hareketlerin ve son `days` günde yapılan çalışma seti sayıları (makineler dahil).
+  // ---------- İlerleme durması (v59, kullanıcı isteği) ----------
+  // Bir antrenmandaki "üst set" anahtarı: ağırlıklı/süreli harekette önce ağırlık (süreli: süre), sonra tekrar;
+  // vücut ağırlığında önce tekrar, sonra ek ağırlık. Çift ilerlemeye uygun: 40×12 → 42,5×8 ilerlemedir
+  // (tahmini 1RM düşse de). Isınma setleri sayılmaz.
+  function stallKey(type, sets) {
+    const work = (sets || []).filter((s) => !s.isWarmup);
+    if (!work.length) return null;
+    const k = (s) => type === 'bodyweight' ? [s.reps || 0, s.weight || 0]
+      : type === 'timed' ? [s.seconds || 0, s.weight || 0]
+      : [s.weight || 0, s.reps || 0];
+    return work.map(k).reduce((a, b) => (cmpKey(b, a) > 0 ? b : a));
+  }
+  function cmpKey(a, b) { return a[0] !== b[0] ? a[0] - b[0] : a[1] - b[1]; }
+  // Hareket (makine) son STALL_N antrenmanda, bunlardan önceki en iyisini geçemediyse durmuş sayılır.
+  // workouts: bitmiş antrenmanlar + bugünkü (bitirilen); ackAt: kullanıcının en son "tamam / set azalttım" dediği an,
+  // ondan sonra yeniden STALL_N antrenman gerekir. Destekli (assisted) harekette yok.
+  const STALL_N = 3;
+  function stallInfo(workouts, exerciseId, type, ackAt) {
+    if (type === 'assisted') return null;
+    const sessions = (workouts || []).filter((w) => w.endedAt)
+      .map((w) => {
+        const x = (w.exercises || []).find((e) => e.exerciseId === exerciseId);
+        const key = x ? stallKey(type, x.sets) : null;
+        return key ? { at: w.startedAt, key, sets: x.sets.filter((s) => !s.isWarmup) } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => new Date(a.at) - new Date(b.at));
+    if (sessions.length < STALL_N + 1) return null;
+    const win = sessions.slice(-STALL_N);
+    if (ackAt && new Date(win[0].at) <= new Date(ackAt)) return null;
+    const before = sessions.slice(0, -STALL_N);
+    const best = before.map((s) => s.key).reduce((a, b) => (cmpKey(b, a) > 0 ? b : a));
+    const stalled = win.every((s) => cmpKey(s.key, best) <= 0);
+    if (!stalled) return null;
+    const bestSession = before.filter((s) => cmpKey(s.key, best) === 0).pop();
+    return { best, bestAt: bestSession.at, sessions: win, n: STALL_N };
+  }
+  // Durmuş hareket için öneri (kaynaklar: docs/ilerleme-durmasi-arastirma.md).
+  // weekly: hareketin ana kaslarının son 4 haftadaki haftalık ortalama seti (bölge → set).
+  // Haftalık set yüksekse (≥ 10) önce hacmi azalt (getirisi azalan bölge; düşük hacim kazanımı korur);
+  // değilse hareketi değiştir ya da bir set ekle.
+  const STALL_HIGH_VOLUME = 10;
+  function stallAdvice(weekly) {
+    const vals = Object.values(weekly || {});
+    const max = vals.length ? Math.max(...vals) : 0;
+    return { high: max >= STALL_HIGH_VOLUME, maxWeekly: Math.round(max * 10) / 10,
+      first: max >= STALL_HIGH_VOLUME ? 'reduce' : 'swap' };
+  }
+
   // ---------- Dinlenme sayacı (v57) ----------
   // settings.rest = { on, seconds, sound }; on: false = kapalı (süre saklı kalır). Eski seconds: 0 = kapalı.
   // Isınma setinden sonra en çok 60 sn.
@@ -1019,7 +1068,7 @@
   function planWorkouts(templates, perWeekOf) {
     const out = [];
     for (const t of templates || []) {
-      if (t.kind !== 'strength') continue;
+      if (!(t.items || []).length) continue; // v59: kardiyo gününe eklenen hareketler de (ör. karın)
       const n = Math.max(0, Number(perWeekOf(t)) || 0);
       if (!n) continue;
       out.push({ templateId: t.id, exercises: t.items.map((it) => ({
@@ -1382,7 +1431,7 @@
 
   return {
     E1RM_MAX_REPS, fmtNum, parseNum, formatSet, formatSetFull, dropDraft, bestEver, stepValue,
-    positionBests, reorderDayItems, stepPlannedSets, guessMovement, searchMovements, movementOf, movementTiers, movementUsage, REST_DEFAULT, REST_PRESETS, restConfig, restSecondsFor, restState, fmtClock, muscleVolume, muscleLevel, planWorkouts, templateFrequency, heaviestWeight, machineCarry, REP_PRESETS, generalRepRange, followsGeneral, applyGeneralRepRange, ownRepExercises, weightStepCheck, countsAsCardio, PLANNED_SETS_MAX, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
+    positionBests, reorderDayItems, stepPlannedSets, guessMovement, searchMovements, movementOf, movementTiers, movementUsage, STALL_N, STALL_HIGH_VOLUME, stallKey, stallCmp: cmpKey, stallInfo, stallAdvice, REST_DEFAULT, REST_PRESETS, restConfig, restSecondsFor, restState, fmtClock, muscleVolume, muscleLevel, planWorkouts, templateFrequency, heaviestWeight, machineCarry, REP_PRESETS, generalRepRange, followsGeneral, applyGeneralRepRange, ownRepExercises, weightStepCheck, countsAsCardio, PLANNED_SETS_MAX, WARMUP_DEFAULT, warmupConfig, warmupDraft, lastCardioByType, periodCalendar, machinePrimary, machineIds, hasMachines, machineName, exerciseLabel, unitOf, lastUsedMachine, pastDayExtras, e1rm, isWorkingSet, setScore,
     compareScores, totalLoad, compareSets, bestSet, trend, lastPerformance, prefill, periodRange,
     hasStrengthSets, cardioMinutes, summarize, daysSince, bodyWeightStatus, weeklyBodyWeight, MONTHS_TR, dateTr,
     backupFileName, relativeDay, dayKey, workingSetCount, workoutStats, history, periodLabel,
